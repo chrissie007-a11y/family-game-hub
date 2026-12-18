@@ -10,7 +10,7 @@ export const COLORS = [
   { id: 'plaid',  name: 'Plaid',  hex: '#b56bb8', ink: '#ffffff', symbol: 'plaid' },
   { id: 'green',  name: 'Green',  hex: '#3aa655', ink: '#ffffff', symbol: 'leaf' },
   { id: 'purple', name: 'Purple', hex: '#7a4fc9', ink: '#ffffff', symbol: 'moon' },
-  { id: 'white',  name: 'White',  hex: '#fbfaf6', ink: '#3a3a3a', symbol: 'plus' },
+  { id: 'white',  name: 'White',  hex: '#fbfaf6', ink: '#2f8f4e', symbol: 'helmet' },
   { id: 'black',  name: 'Black',  hex: '#2b2b2e', ink: '#ffffff', symbol: 'skull' },
 ];
 
@@ -26,6 +26,7 @@ const SYMBOL_PATHS = {
   plaid: '',
   leaf: '<path d="M5 19c0-8 5-14 14-14 0 9-6 14-14 14zm0 0l7-7"/>',
   moon: '<path d="M15.5 3.5a8.5 8.5 0 1 0 5 13.6A7 7 0 0 1 15.5 3.5z"/>',
+  helmet: '<path d="M4.6 8.4C4.6 4.6 8 1.8 12 1.8s7.4 2.8 7.4 6.6C17.6 7.3 15 6.7 12 6.7s-5.6.6-7.4 1.7z"/><path d="M5.8 11.2c0-2.6 2.8-3.6 6.2-3.6s6.2 1 6.2 3.6v6.9L15.4 22h-2.1v-6.8h-2.6V22H8.6l-2.8-3.9z"/><path d="M7.6 11.6h8.8l-.6 2.3H8.2z" style="fill:var(--tok)"/><path d="M8 6.6l-1.6-2.8M10 6.1L9.3 2.6M12 6V2.2M14 6.1l.7-3.5M16 6.6l1.6-2.8" style="fill:none;stroke:var(--tok);stroke-width:.7"/>',
   plus: '<path d="M10 4h4v6h6v4h-6v6h-4v-6H4v-4h6z"/>',
   skull: '<path d="M12 3c-4.7 0-8 3.2-8 7.4 0 2.5 1.2 4.3 3 5.4V19h2.5v-2h1.5v2h2v-2h1.5v2H17v-3.2c1.8-1.1 3-2.9 3-5.4C20 6.2 16.7 3 12 3zM8.7 13.2a1.9 1.9 0 1 1 0-3.8 1.9 1.9 0 0 1 0 3.8zm6.6 0a1.9 1.9 0 1 1 0-3.8 1.9 1.9 0 0 1 0 3.8z"/>',
 };
