@@ -51,15 +51,15 @@ export const GAMES = [
   {
     id: 'whosaid', name: 'Who Said That?', ready: true,
     blurb: 'Everyone answers a question in secret. Guess who wrote each answer.',
-    meta: '3 to 12 players · 10 min', art: 'speech', tint: '#ffd9e3', accent: '#c93a60',
+    meta: '3 to 12 players · 10 min', art: 'speech', grad: 'linear-gradient(135deg, #e35d7e 0%, #b83260 55%, #6d1f4a 100%)',
   },
   {
     id: 'cozy', name: 'Cozy Isles', ready: true, external: 'https://claude.ai/artifact/U7jLXig2hjdvCECdr7tuiG',
     blurb: 'Build roads and towns on a cute island. Plays in Claude for now.',
-    meta: '2 to 6 players · 60 min', art: 'island', tint: '#c9eefb', accent: '#1f7fb0',
+    meta: '2 to 6 players · 60 min', art: 'island', grad: 'linear-gradient(135deg, #2bb3a6 0%, #11797a 55%, #0b3f52 100%)',
   },
-  { id: 'fillblank', name: 'Fill the Blank', ready: false, blurb: 'Play your funniest answer card. A rotating judge picks.', meta: 'Coming soon', art: 'cards', tint: '#ece3ff' },
-  { id: 'lighthouse', name: 'Lighthouse Night', ready: false, blurb: 'Team up to guide boats home through a storm.', meta: 'Coming soon', art: 'lighthouse', tint: '#fff0b8' },
-  { id: 'dontsay', name: "Don't Say It", ready: false, blurb: 'Get your team to guess the word without the banned ones.', meta: 'Coming soon', art: 'buzzer', tint: '#ffe0d6' },
+  { id: 'fillblank', name: 'Fill the Blank', ready: false, blurb: 'Play your funniest answer card. A rotating judge picks.', meta: 'Coming soon', art: 'cards', grad: 'linear-gradient(135deg, #7d6cd6, #3f3587)' },
+  { id: 'lighthouse', name: 'Lighthouse Night', ready: false, blurb: 'Team up to guide boats home through a storm.', meta: 'Coming soon', art: 'lighthouse', grad: 'linear-gradient(135deg, #e8a93a, #a4600f)' },
+  { id: 'dontsay', name: "Don't Say It", ready: false, blurb: 'Get your team to guess the word without the banned ones.', meta: 'Coming soon', art: 'buzzer', grad: 'linear-gradient(135deg, #ef7a5a, #a8392a)' },
 ];
 export const gameById = (id) => GAMES.find((g) => g.id === id);
