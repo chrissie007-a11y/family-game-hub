@@ -1,11 +1,12 @@
-// Paste the web app config from the Firebase console here
-// (Project settings > Your apps > SDK setup and configuration > Config).
+// Firebase web app config for The BoardRoom (project the-boardroom-5d501).
 // These values are not secret: the database rules protect the data.
-// While apiKey is empty, the hub runs against the local Firebase emulator.
+// To test against the local emulator instead, add ?emu to the page URL.
 export const firebaseConfig = {
-  apiKey: '',
-  authDomain: '',
-  databaseURL: '',
-  projectId: '',
-  appId: '',
+  apiKey: 'AIzaSyAtgyXEiIpUDS035jkJHYlux9GLZJXoyNc',
+  authDomain: 'the-boardroom-5d501.firebaseapp.com',
+  databaseURL: 'https://the-boardroom-5d501-default-rtdb.firebaseio.com',
+  projectId: 'the-boardroom-5d501',
+  storageBucket: 'the-boardroom-5d501.firebasestorage.app',
+  messagingSenderId: '674080448193',
+  appId: '1:674080448193:web:7581483c2d6c0e8d9a3e40',
 };
