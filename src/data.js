@@ -4,7 +4,7 @@
 export const COLORS = [
   { id: 'blue',   name: 'Blue',   hex: '#3b6fd8', ink: '#ffffff', symbol: 'star' },
   { id: 'orange', name: 'Orange', hex: '#f08a24', ink: '#ffffff', symbol: 'dot' },
-  { id: 'sky',    name: 'Sky',    hex: '#5ec4ef', ink: '#163a4f', symbol: 'diamond' },
+  { id: 'sky',    name: 'Teal',   hex: '#159a92', ink: '#ffffff', symbol: 'kitten' }, // id kept as 'sky' so saved profiles still work
   { id: 'red',    name: 'Red',    hex: '#d9433b', ink: '#ffffff', symbol: 'triangle' },
   { id: 'yellow', name: 'Yellow', hex: '#f4cf3a', ink: '#4a3a00', symbol: 'flower' },
   { id: 'plaid',  name: 'Plaid',  hex: '#b56bb8', ink: '#ffffff', symbol: 'plaid' },
@@ -20,6 +20,7 @@ const SYMBOL_PATHS = {
   star: '<path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.9l-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z"/>',
   dot: '<circle cx="12" cy="12" r="5.5"/>',
   diamond: '<path d="M12 3l7 9-7 9-7-9z"/>',
+  kitten: '<path d="M4.5 3.5L9.2 8h5.6l4.7-4.5V13c0 4-3.4 7.5-7.5 7.5S4.5 17 4.5 13z"/><circle cx="9.3" cy="12.6" r="1.35" style="fill:var(--tok)"/><circle cx="14.7" cy="12.6" r="1.35" style="fill:var(--tok)"/><path d="M11 15.4h2l-1 1.1z" style="fill:var(--tok)"/>',
   triangle: '<path d="M12 4l8.5 15h-17z"/>',
   flower: '<circle cx="12" cy="7" r="3.3"/><circle cx="17" cy="11" r="3.3"/><circle cx="15" cy="17" r="3.3"/><circle cx="9" cy="17" r="3.3"/><circle cx="7" cy="11" r="3.3"/><circle cx="12" cy="12.5" r="2.4" opacity=".55"/>',
   plaid: '',
