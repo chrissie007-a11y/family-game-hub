@@ -3,10 +3,14 @@
 A free family game hub. Start a table, share a 4-letter code or link, and
 anyone can join from their phone with no account: just a name and a color.
 
-Games: Cozy Isles is linked from the shelf (it still runs in Claude).
+Games: **Fill the Blank** (built Dec 18, 2026): a rotating judge reads a prompt
+with a blank, everyone plays an answer card from a 7-card hand (or writes their
+own, 3 per game), the judge picks a favorite blind, first to 5/7/10 wins. Host
+picks the card level (Family / Grown-ups / After Dark); family can add their own
+prompt and answer cards. Code: `src/games/fillblank.js`, cards in
+`fillblank-cards.js`. Cozy Isles is linked from the shelf (it still runs in Claude).
 Who Said That? was built first and removed on Dec 18, 2026 (Chrissie didn't
 love it); it is in the git history (commit bc1f223) if ever wanted back.
-The next hub game is still to be chosen.
 
 ## Accounts
 

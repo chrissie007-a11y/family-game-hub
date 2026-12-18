@@ -301,3 +301,24 @@ details[open] > summary::after { content: '–'; }
   .pop, .hero::before, .pulse, .toast { animation: none !important; }
   .btn, .game, .table-row, .parade .token, .game-art svg { transition: none !important; }
 }
+
+/* ---------- Fill the Blank ---------- */
+.fb-prompt { background: var(--night); color: #fff; border-radius: 18px; padding: 22px 22px 26px; box-shadow: var(--lift); }
+.fb-prompt p { font-family: 'Fraunces', Georgia, serif; font-size: clamp(22px, 5vw, 30px); line-height: 1.3; font-weight: 600; }
+.fb-prompt.small { padding: 14px 16px; border-radius: 14px; }
+.fb-prompt.small p { font-size: 17px; }
+.fb-prompt .blank { color: #7fe0d8; border-bottom: 2px solid #7fe0d8; padding: 0 2px; }
+.fb-prompt .blank.empty { display: inline-block; min-width: 6em; border-bottom: 2px solid rgba(255,255,255,.6); }
+.fb-judge-tag { display: inline-flex; align-items: center; gap: 8px; font-weight: 800; font-size: 14px; color: var(--accent); text-transform: uppercase; letter-spacing: .06em; }
+.fb-hand { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.fb-card { font: inherit; text-align: left; display: flex; flex-direction: column; justify-content: space-between; gap: 8px; min-height: 120px; padding: 14px; border-radius: 14px; background: var(--surface); color: var(--ink); border: 1px solid var(--hair-2); box-shadow: 0 1px 2px rgba(21,22,28,.06); font-weight: 700; font-size: 16px; line-height: 1.3; cursor: pointer; transition: transform .12s ease, box-shadow .12s ease; overflow-wrap: anywhere; }
+div.fb-card { cursor: default; }
+button.fb-card:hover { transform: translateY(-2px); box-shadow: var(--lift); }
+.fb-card[aria-pressed=true] { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft), var(--lift); transform: translateY(-3px); }
+.fb-card.write { border-style: dashed; color: var(--accent); }
+.fb-card.write .small { color: var(--muted); font-weight: 600; }
+.fb-hand.played .fb-card { min-height: 90px; font-size: 18px; }
+.fb-authors { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.fb-authors li { display: flex; gap: 8px; align-items: flex-start; }
+@media (max-width: 480px) { .fb-hand { grid-template-columns: 1fr 1fr; } .fb-card { min-height: 104px; font-size: 15px; } }
+@media (prefers-reduced-motion: reduce) { .fb-card { transition: none; } }
