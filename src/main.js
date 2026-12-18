@@ -6,10 +6,12 @@ import {
 import { db, auth, signIn, signInWithGoogle, signOutToGuest, usingEmulator } from './firebase.js';
 import { COLORS, colorById, token, DECK_LEVELS, levelById, GAMES, gameById } from './data.js';
 import { esc, newCode, roomLink, brandMark, gameArt } from './ui.js';
-import * as whosaid from './games/whosaid.js';
 
 export const HUB_NAME = 'The BoardRoom';
-const GAME_MODULES = { whosaid };
+// Hub games, keyed by id. Each module exports render, start, handle, hostTick
+// and optionally lobbyPanel and defaultSettings. Who Said That? was removed Dec 18.
+const GAME_MODULES = {};
+const playableGames = () => GAMES.filter((g) => g.ready && !g.external && GAME_MODULES[g.id]);
 const LOBBY_MAX_AGE = 8 * 60 * 60 * 1000;
 
 const app = document.getElementById('app');
@@ -259,8 +261,9 @@ async function joinRoom(code) {
 
 async function createTable() {
   const d = state.drafts;
-  const gameId = state.ui.newGame || 'whosaid';
+  const gameId = state.ui.newGame || playableGames()[0]?.id;
   const mod = GAME_MODULES[gameId];
+  if (!mod) { toast('Pick a game first.'); return; }
   const name = (d['table-name'] || `${state.profile.name}'s table`).trim().slice(0, 40);
   const settings = { ...(mod.defaultSettings || {}), deck: state.ui.newDeck || 'family' };
   if (state.ui.newRounds) settings.rounds = state.ui.newRounds;
@@ -462,10 +465,19 @@ function levelPicker(selected, action = 'pick-deck') {
 }
 
 function createScreen() {
-  const gameId = state.ui.newGame || 'whosaid';
+  const playable = playableGames();
+  if (!playable.length) {
+    const cozy = GAMES.find((g) => g.external);
+    return `${topbar()}
+  <main class="card stack pop center" style="max-width:560px;margin:0 auto">
+    <h1>New games are on the way</h1>
+    <p class="muted">There's no game to start in The BoardRoom just yet. The next one is being built.</p>
+    ${cozy ? `<a class="btn primary block" href="${cozy.external}" target="_blank" rel="noopener">Play ${esc(cozy.name)} in Claude</a>` : ''}
+    <a class="linkish center" href="#/">Back</a>
+  </main>`;
+  }
+  const gameId = state.ui.newGame && GAME_MODULES[state.ui.newGame] ? state.ui.newGame : playable[0].id;
   const deck = state.ui.newDeck || 'family';
-  const rounds = state.ui.newRounds || whosaid.defaultSettings.rounds;
-  const playable = GAMES.filter((g) => g.ready && !g.external);
   return `${topbar()}
   <main class="card stack pop" style="max-width:720px;margin:0 auto">
     <h1>Start a table</h1>
@@ -476,9 +488,6 @@ function createScreen() {
       <input type="text" id="table-name" maxlength="40" placeholder="${esc(state.profile.name)}'s table" value="${esc(state.drafts['table-name'] || '')}">
     </label>
     <div class="stack" style="gap:8px"><strong>Card level</strong>${levelPicker(deck, 'new-deck')}</div>
-    <div class="stack" style="gap:8px"><strong>Questions</strong>
-      <div class="row">${[3, 5, 8, 12].map((n) => `<button type="button" class="chip" data-action="new-rounds" data-n="${n}" aria-pressed="${n === rounds}" style="padding:6px 16px">${n}</button>`).join('')}</div>
-    </div>
     <button class="btn primary block" data-action="create">Open the table</button>
     <a class="linkish center" href="#/">Back</a>
   </main>`;
