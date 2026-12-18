@@ -30,7 +30,7 @@
         "players": {
           ".write": "auth != null && data.parent().child('host').val() === auth.uid",
           "$uid": {
-            ".write": "auth != null && auth.uid === $uid",
+            ".write": "auth != null && auth.uid === $uid && (data.exists() || root.child('rooms/' + $code + '/settings/locked').val() !== true)",
             ".validate": "!newData.exists() || (newData.child('name').isString() && newData.child('name').val().length >= 1 && newData.child('name').val().length <= 24 && newData.child('color').isString())"
           }
         },

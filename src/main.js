@@ -190,7 +190,7 @@ function afterRoomChange() {
   const me = room.players?.[state.uid];
 
   // Join automatically when arriving from a link (profile is already set).
-  if (!me && state.profile && !state.ui.joining && !state.ui.left) {
+  if (!me && state.profile && !state.ui.joining && !state.ui.left && !room.settings?.locked) {
     joinRoom(code);
     return;
   }
@@ -234,6 +234,12 @@ function syncLobbyListing() {
     status: room.status === 'lobby' ? 'lobby' : 'playing',
     deck: room.settings?.deck || 'family',
   };
+  if (room.settings?.private) {
+    if (lastListing === 'private') return;
+    lastListing = 'private';
+    remove(ref(db, `lobbies/${state.roomCode}`)).catch((e) => console.warn('listing', e));
+    return;
+  }
   const key = JSON.stringify(listing);
   if (key === lastListing) return;
   lastListing = key;
@@ -267,7 +273,7 @@ async function createTable() {
   if (!mod) { toast('Pick a game first.'); return; }
   const name = (d['table-name'] || `${state.profile.name}'s table`).trim().slice(0, 40);
   const settings = { ...(mod.defaultSettings || {}), deck: state.ui.newDeck || 'family' };
-  if (state.ui.newRounds) settings.rounds = state.ui.newRounds;
+  if (state.ui.newPrivate) settings.private = true;
   for (let attempt = 0; attempt < 6; attempt++) {
     const code = newCode();
     const now = Date.now();
@@ -277,9 +283,9 @@ async function createTable() {
           host: state.uid, game: gameId, name, createdAt: now, status: 'lobby', settings,
           players: { [state.uid]: { name: state.profile.name, color: state.profile.color, joinedAt: now, online: true } },
         },
-        [`lobbies/${code}`]: {
+        ...(settings.private ? {} : { [`lobbies/${code}`]: {
           game: gameId, name, hostName: state.profile.name, createdAt: now, count: 1, online: 1, status: 'lobby', deck: settings.deck,
-        },
+        } }),
       });
       state.drafts['table-name'] = '';
       go(`/r/${code}`);
@@ -464,6 +470,13 @@ function gameTile(g, attrs, pressed) {
   </${tag}>`;
 }
 
+function privacyPicker(isPrivate, action) {
+  return `<div class="levels" role="group" aria-label="Who can find this table" style="grid-template-columns:repeat(2,1fr)">
+    <button type="button" class="level" data-action="${action}" data-v="0" aria-pressed="${!isPrivate}"><strong>Open</strong><span>Shows in Open tables for anyone on The BoardRoom.</span></button>
+    <button type="button" class="level" data-action="${action}" data-v="1" aria-pressed="${isPrivate}"><strong>Private</strong><span>Hidden. Only people with your link or code can join.</span></button>
+  </div>`;
+}
+
 function levelPicker(selected, action = 'pick-deck') {
   return `<div class="levels" role="group" aria-label="Card level">${DECK_LEVELS.map((l) => `
     <button type="button" class="level" data-action="${action}" data-level="${l.id}" aria-pressed="${l.id === selected}">
@@ -495,6 +508,7 @@ function createScreen() {
       <input type="text" id="table-name" maxlength="40" placeholder="${esc(state.profile.name)}'s table" value="${esc(state.drafts['table-name'] || '')}">
     </label>
     <div class="stack" style="gap:8px"><strong>Card level</strong>${levelPicker(deck, 'new-deck')}</div>
+    <div class="stack" style="gap:8px"><strong>Who can find it</strong>${privacyPicker(!!state.ui.newPrivate, 'new-private')}</div>
     <button class="btn primary block" data-action="create">Open the table</button>
     <a class="linkish center" href="#/">Back</a>
   </main>`;
@@ -555,11 +569,21 @@ function waitingRoom(room) {
       ${mod.lobbyPanel ? mod.lobbyPanel(gameCtx()) : ''}
       ${isHost ? `
         <div class="stack" style="gap:8px"><strong>Card level</strong>${levelPicker(deck, 'room-deck')}</div>
+        <div class="stack" style="gap:8px"><strong>Who can find it</strong>${privacyPicker(!!room.settings?.private, 'room-private')}</div>
+        ${lockToggle(room)}
         <button class="btn go block" data-action="start" ${count < 2 ? 'disabled' : ''}>Start the game</button>
         <p class="small muted center">${count < 3 ? 'Best with 3 or more players. You can start with 2 to try it out.' : 'Everyone here? Start when ready.'}</p>`
         : `<p class="banner center">Waiting for ${esc(room.players?.[room.host]?.name || 'the host')} to start…</p>`}
       <button class="linkish" data-action="leave">Leave this table</button>
     </section>
+  </div>`;
+}
+
+function lockToggle(room) {
+  const locked = !!room.settings?.locked;
+  return `<div class="row" style="justify-content:space-between;gap:10px">
+    <div><strong>${locked ? 'Table closed' : 'Table open to new players'}</strong><p class="small muted">${locked ? 'Nobody new can join, even with the link.' : 'Close it once everyone is here.'}</p></div>
+    <button class="btn small" data-action="room-lock">${locked ? 'Reopen' : 'Close table'}</button>
   </div>`;
 }
 
@@ -574,6 +598,7 @@ function roomScreen() {
   if (!room) return `${topbar()}<p class="center muted">Opening table ${esc(code)}…</p>`;
   if (!room.players?.[state.uid]) {
     if (state.ui.left) return `${topbar()}<main class="card stack center" style="max-width:480px;margin:0 auto"><h1>You left ${esc(room.name)}</h1><button class="btn primary" data-action="rejoin">Join again</button><a class="linkish" href="#/">Back to ${HUB_NAME}</a></main>`;
+    if (room.settings?.locked) return `${topbar()}<main class="card stack center" style="max-width:480px;margin:0 auto"><h1>${esc(room.name)} is closed</h1><p class="muted">The host closed this table to new players. Ask them to reopen it.</p><a class="linkish" href="#/">Back to ${HUB_NAME}</a></main>`;
     return `${topbar()}<p class="center muted">Taking a seat…</p>`;
   }
   const mod = GAME_MODULES[room.game];
@@ -582,6 +607,7 @@ function roomScreen() {
   const isHost = room.host === state.uid;
   const foot = `<div class="room-foot">
     ${isHost && room.status !== 'over' ? '<button class="btn small" data-action="end-game">End game for everyone</button>' : ''}
+    ${isHost ? `<button class="btn small" data-action="room-lock">${room.settings?.locked ? 'Reopen table' : 'Close table to new players'}</button>` : ''}
     <button class="btn small" data-action="leave">Leave table</button>
   </div>`;
   return `${topbar()}${mod.render(gameCtx())}${foot}`;
@@ -695,6 +721,14 @@ async function handle(act, el) {
       break;
     case 'start': GAME_MODULES[room.game].start(gameCtx()); break;
     case 'leave': leaveTable(); break;
+    case 'new-private': state.ui.newPrivate = el.dataset.v === '1'; render(); break;
+    case 'room-private': await update(ref(db, `rooms/${state.roomCode}/settings`), { private: el.dataset.v === '1' }); break;
+    case 'room-lock': {
+      const locked = !room.settings?.locked;
+      await update(ref(db, `rooms/${state.roomCode}/settings`), { locked });
+      toast(locked ? 'Table closed. Nobody new can join.' : 'Table reopened.');
+      break;
+    }
     case 'end-game':
       if (confirm('End the game for everyone and show the final scores?')) await update(ref(db, `rooms/${state.roomCode}`), { status: 'over' });
       break;
