@@ -43,7 +43,7 @@ export function token(colorId, size = 36, label = '') {
 
 export const DECK_LEVELS = [
   { id: 'family',   rank: 1, name: 'Family',    blurb: 'Kid-safe. Fine for everyone at the table.' },
-  { id: 'grownups', rank: 2, name: 'Grown-ups', blurb: 'Cheeky questions for adults. Nothing explicit.' },
+  { id: 'grownups', rank: 2, name: 'Grown-ups', blurb: 'Cheeky cards for adults. Nothing explicit.' },
   { id: 'afterdark',rank: 3, name: 'After Dark', blurb: 'Anything goes. Adults only.' },
 ];
 export const levelById = (id) => DECK_LEVELS.find((l) => l.id === id) || DECK_LEVELS[0];
