@@ -317,6 +317,7 @@ function judgeLine(ctx) {
   const { room, uid } = ctx;
   const j = room.players?.[room.round.judge];
   if (room.round.judge === uid) return '<p class="fb-judge-tag">You\'re the judge this round</p>';
+  if (!room.players?.[room.round.judge]) return `<p class="fb-judge-tag">The judge left · ${esc(nameOf(room, room.host))} picks this round</p>`;
   return `<p class="fb-judge-tag">${j ? token(j.color, 22) : ''} ${esc(nameOf(room, room.round.judge))} is the judge</p>`;
 }
 
@@ -330,7 +331,7 @@ function waitingOn(ctx) {
 
 function hostTools(ctx, extra = '') {
   if (!ctx.isHost) return '';
-  return `<div class="row" style="justify-content:center;gap:8px;margin-top:6px">${extra}<button class="btn small" data-action="fb-end">End game</button></div>`;
+  return extra ? `<div class="row" style="justify-content:center;gap:8px;margin-top:6px">${extra}</div>` : '';
 }
 
 function playScreen(ctx) {
@@ -380,7 +381,7 @@ function judgeScreen(ctx) {
   const { room, uid } = ctx;
   const r = room.round;
   const isJudge = r.judge === uid;
-  const judgeAway = room.players?.[r.judge]?.online === false;
+  const judgeAway = !room.players?.[r.judge] || room.players[r.judge].online === false;
   const canPick = isJudge || (ctx.isHost && judgeAway);
   const sel = ctx.ui.fbPick?.rid === r.rid ? ctx.ui.fbPick.id : null;
   const cards = r.cards || [];
@@ -388,7 +389,7 @@ function judgeScreen(ctx) {
   <main class="card stack pop" style="max-width:860px;margin:0 auto">
     ${judgeLine(ctx)}
     ${promptCard(r.prompt.text, cards.find((c) => c.id === sel)?.text || '')}
-    <p class="muted">${canPick ? (isJudge ? 'Read them out loud, then tap your favorite.' : `${esc(nameOf(room, r.judge))} is away, so you can pick for them.`) : `${esc(nameOf(room, r.judge))} is choosing a favorite…`}</p>
+    <p class="muted">${canPick ? (isJudge ? 'Read them out loud, then tap your favorite.' : (room.players?.[r.judge] ? `${esc(nameOf(room, r.judge))} is away, so you can pick for them.` : 'The judge left, so you pick this round.')) : `${esc(nameOf(room, r.judge))} is choosing a favorite…`}</p>
     <div class="fb-hand played">${cards.map((c) => canPick
       ? `<button type="button" class="fb-card" data-action="fb-judge-select" data-card="${c.id}" aria-pressed="${c.id === sel}">${esc(c.text)}</button>`
       : `<div class="fb-card">${esc(c.text)}</div>`).join('')}</div>

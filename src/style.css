@@ -322,3 +322,4 @@ button.fb-card:hover { transform: translateY(-2px); box-shadow: var(--lift); }
 .fb-authors li { display: flex; gap: 8px; align-items: flex-start; }
 @media (max-width: 480px) { .fb-hand { grid-template-columns: 1fr 1fr; } .fb-card { min-height: 104px; font-size: 15px; } }
 @media (prefers-reduced-motion: reduce) { .fb-card { transition: none; } }
+.room-foot { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; margin: 22px auto 0; max-width: 720px; }

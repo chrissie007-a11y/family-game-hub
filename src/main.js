@@ -295,6 +295,12 @@ async function leaveTable() {
   const code = state.roomCode;
   const room = state.room;
   if (!code || !room) return go('/');
+  if (room.status !== 'lobby' && room.status !== 'over') {
+    const msg = room.host === state.uid
+      ? 'Leave this game? Someone else still here will take over as host, and the game carries on without you.'
+      : 'Leave this game? The others will carry on without you.';
+    if (!confirm(msg)) return;
+  }
   state.ui.left = true;
   const others = Object.entries(room.players || {}).filter(([id, p]) => id !== state.uid && p.online);
   try {
@@ -572,8 +578,13 @@ function roomScreen() {
   }
   const mod = GAME_MODULES[room.game];
   if (!mod) return `${topbar()}<p class="card">This table is for a game this hub doesn't have yet.</p>`;
-  const body = room.status === 'lobby' ? waitingRoom(room) : mod.render(gameCtx());
-  return `${topbar()}${body}`;
+  if (room.status === 'lobby') return `${topbar()}${waitingRoom(room)}`;
+  const isHost = room.host === state.uid;
+  const foot = `<div class="room-foot">
+    ${isHost && room.status !== 'over' ? '<button class="btn small" data-action="end-game">End game for everyone</button>' : ''}
+    <button class="btn small" data-action="leave">Leave table</button>
+  </div>`;
+  return `${topbar()}${mod.render(gameCtx())}${foot}`;
 }
 
 function gameCtx() {
@@ -684,6 +695,9 @@ async function handle(act, el) {
       break;
     case 'start': GAME_MODULES[room.game].start(gameCtx()); break;
     case 'leave': leaveTable(); break;
+    case 'end-game':
+      if (confirm('End the game for everyone and show the final scores?')) await update(ref(db, `rooms/${state.roomCode}`), { status: 'over' });
+      break;
     case 'rejoin': state.ui.left = false; joinRoom(state.roomCode); break;
     default: {
       const mod = room && GAME_MODULES[room.game];
