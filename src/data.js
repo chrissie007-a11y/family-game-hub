@@ -1,0 +1,64 @@
+// Shared hub data: player colors, symbols, deck levels, the games shelf.
+
+// Same color-blind friendly colors and symbols as Cozy Isles.
+export const COLORS = [
+  { id: 'blue',   name: 'Blue',   hex: '#3b6fd8', ink: '#ffffff', symbol: 'star' },
+  { id: 'orange', name: 'Orange', hex: '#f08a24', ink: '#ffffff', symbol: 'dot' },
+  { id: 'sky',    name: 'Sky',    hex: '#5ec4ef', ink: '#163a4f', symbol: 'diamond' },
+  { id: 'red',    name: 'Red',    hex: '#d9433b', ink: '#ffffff', symbol: 'triangle' },
+  { id: 'yellow', name: 'Yellow', hex: '#f4cf3a', ink: '#4a3a00', symbol: 'flower' },
+  { id: 'plaid',  name: 'Plaid',  hex: '#b56bb8', ink: '#ffffff', symbol: 'plaid' },
+  { id: 'green',  name: 'Green',  hex: '#3aa655', ink: '#ffffff', symbol: 'leaf' },
+  { id: 'purple', name: 'Purple', hex: '#7a4fc9', ink: '#ffffff', symbol: 'moon' },
+  { id: 'white',  name: 'White',  hex: '#fbfaf6', ink: '#3a3a3a', symbol: 'plus' },
+  { id: 'black',  name: 'Black',  hex: '#2b2b2e', ink: '#ffffff', symbol: 'skull' },
+];
+
+export const colorById = (id) => COLORS.find((c) => c.id === id) || COLORS[0];
+
+const SYMBOL_PATHS = {
+  star: '<path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.9l-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z"/>',
+  dot: '<circle cx="12" cy="12" r="5.5"/>',
+  diamond: '<path d="M12 3l7 9-7 9-7-9z"/>',
+  triangle: '<path d="M12 4l8.5 15h-17z"/>',
+  flower: '<circle cx="12" cy="7" r="3.3"/><circle cx="17" cy="11" r="3.3"/><circle cx="15" cy="17" r="3.3"/><circle cx="9" cy="17" r="3.3"/><circle cx="7" cy="11" r="3.3"/><circle cx="12" cy="12.5" r="2.4" opacity=".55"/>',
+  plaid: '',
+  leaf: '<path d="M5 19c0-8 5-14 14-14 0 9-6 14-14 14zm0 0l7-7"/>',
+  moon: '<path d="M15.5 3.5a8.5 8.5 0 1 0 5 13.6A7 7 0 0 1 15.5 3.5z"/>',
+  plus: '<path d="M10 4h4v6h6v4h-6v6h-4v-6H4v-4h6z"/>',
+  skull: '<path d="M12 3c-4.7 0-8 3.2-8 7.4 0 2.5 1.2 4.3 3 5.4V19h2.5v-2h1.5v2h2v-2h1.5v2H17v-3.2c1.8-1.1 3-2.9 3-5.4C20 6.2 16.7 3 12 3zM8.7 13.2a1.9 1.9 0 1 1 0-3.8 1.9 1.9 0 0 1 0 3.8zm6.6 0a1.9 1.9 0 1 1 0-3.8 1.9 1.9 0 0 1 0 3.8z"/>',
+};
+
+// A round token with the player's color and symbol (or plaid pattern).
+export function token(colorId, size = 36, label = '') {
+  const c = colorById(colorId);
+  const sym = SYMBOL_PATHS[c.symbol] || '';
+  const aria = label ? `role="img" aria-label="${label}"` : 'aria-hidden="true"';
+  return `<span class="token token-${c.id}" style="--tok:${c.hex};--ink:${c.ink};width:${size}px;height:${size}px" ${aria}>${
+    sym ? `<svg viewBox="0 0 24 24" fill="currentColor" stroke="none">${sym}</svg>` : ''
+  }</span>`;
+}
+
+export const DECK_LEVELS = [
+  { id: 'family',   rank: 1, name: 'Family',    blurb: 'Kid-safe. Fine for everyone at the table.' },
+  { id: 'grownups', rank: 2, name: 'Grown-ups', blurb: 'Cheeky questions for adults. Nothing explicit.' },
+  { id: 'afterdark',rank: 3, name: 'After Dark', blurb: 'Anything goes. Adults only.' },
+];
+export const levelById = (id) => DECK_LEVELS.find((l) => l.id === id) || DECK_LEVELS[0];
+
+export const GAMES = [
+  {
+    id: 'whosaid', name: 'Who Said That?', ready: true,
+    blurb: 'Everyone answers a question in secret. Guess who wrote each answer.',
+    meta: '3 to 12 players · 10 min', art: 'speech',
+  },
+  {
+    id: 'cozy', name: 'Cozy Isles', ready: true, external: 'https://claude.ai/artifact/U7jLXig2hjdvCECdr7tuiG',
+    blurb: 'Build roads and towns on a cute island. Plays in Claude for now.',
+    meta: '2 to 6 players · 60 min', art: 'island',
+  },
+  { id: 'fillblank', name: 'Fill the Blank', ready: false, blurb: 'Play your funniest answer card. A rotating judge picks.', meta: 'Coming soon', art: 'cards' },
+  { id: 'lighthouse', name: 'Lighthouse Night', ready: false, blurb: 'Team up to guide boats home through a storm.', meta: 'Coming soon', art: 'lighthouse' },
+  { id: 'dontsay', name: "Don't Say It", ready: false, blurb: 'Get your team to guess the word without the banned ones.', meta: 'Coming soon', art: 'buzzer' },
+];
+export const gameById = (id) => GAMES.find((g) => g.id === id);
