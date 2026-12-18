@@ -50,6 +50,22 @@
         "pick": {
           ".write": "auth != null && (data.parent().child('round/judge').val() === auth.uid || data.parent().child('host').val() === auth.uid)"
         },
+        "teams": {
+          ".write": "auth != null && data.parent().child('host').val() === auth.uid",
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && data.parent().parent().child('players/' + auth.uid).exists() && data.parent().parent().child('status').val() !== 'play' && data.parent().parent().child('status').val() !== 'between'",
+            ".validate": "newData.val() === 'A' || newData.val() === 'B'"
+          }
+        },
+        "turn": {
+          ".write": "auth != null && (data.parent().child('host').val() === auth.uid || (data.exists() && data.child('giver').val() === auth.uid && newData.child('giver').val() === auth.uid && newData.child('t').val() === data.child('t').val()))"
+        },
+        "buzz": {
+          ".write": "auth != null && data.parent().child('host').val() === auth.uid",
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && data.parent().parent().child('players/' + auth.uid).exists()"
+          }
+        },
         "$other": {
           ".write": "auth != null && data.parent().child('host').val() === auth.uid"
         }

@@ -60,6 +60,6 @@ export const GAMES = [
     meta: '2 to 6 players · 60 min', art: 'island', grad: 'linear-gradient(135deg, #3fd0c2 0%, #12a39a 45%, #0b6f74 100%)',
   },
   { id: 'lighthouse', name: 'Lighthouse Night', ready: false, blurb: 'Team up to guide boats home through a storm.', meta: 'Coming soon', art: 'lighthouse', grad: 'linear-gradient(135deg, #e8a93a, #a4600f)' },
-  { id: 'dontsay', name: "Don't Say It", ready: false, blurb: 'Get your team to guess the word without the banned ones.', meta: 'Coming soon', art: 'buzzer', grad: 'linear-gradient(135deg, #ef7a5a, #a8392a)' },
+  { id: 'dontsay', name: "Don't Say It", ready: true, blurb: 'Get your team to guess the word without saying the banned ones. Over 2,000 words.', meta: '4 to 12 players · 20 min', art: 'buzzer', grad: 'linear-gradient(135deg, #ef7a5a, #a8392a)' },
 ];
 export const gameById = (id) => GAMES.find((g) => g.id === id);

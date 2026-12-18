@@ -6,12 +6,13 @@ import {
 import { db, auth, signIn, signInWithGoogle, signOutToGuest, usingEmulator } from './firebase.js';
 import { COLORS, colorById, token, DECK_LEVELS, levelById, GAMES, gameById } from './data.js';
 import * as fillblank from './games/fillblank.js';
+import * as dontsay from './games/dontsay.js';
 import { esc, newCode, roomLink, brandMark, gameArt } from './ui.js';
 
 export const HUB_NAME = 'The BoardRoom';
 // Hub games, keyed by id. Each module exports render, start, handle, hostTick
 // and optionally lobbyPanel and defaultSettings. Who Said That? was removed Dec 18.
-const GAME_MODULES = { fillblank };
+const GAME_MODULES = { fillblank, dontsay };
 const playableGames = () => GAMES.filter((g) => g.ready && !g.external && GAME_MODULES[g.id]);
 const LOBBY_MAX_AGE = 8 * 60 * 60 * 1000;
 
@@ -30,7 +31,8 @@ const state = {
   toast: '',
   connected: false,
   account: { google: false },
-};
+};if (usingEmulator) window.__hub = { state, render: () => render() };
+
 
 function loadProfile() {
   try { return JSON.parse(localStorage.getItem('hub.profile')) || null; } catch { return null; }
@@ -161,9 +163,28 @@ function watchLobbies() {
     const list = [];
     snap.forEach((c) => { list.push({ code: c.key, ...c.val() }); });
     state.lobbies = list.reverse();
+    cleanUpMyOldTables(list);
     render();
   }, (err) => console.error(err));
   lobbiesUnsub = () => off(q, 'value', cb);
+}
+
+// Tables for games that were removed from the hub, or left open for days,
+// are hidden from everyone. When their host opens the hub, they're deleted.
+const listingIsLive = (l) => !!GAME_MODULES[l.game] && Date.now() - (l.createdAt || 0) < LOBBY_MAX_AGE && (l.online ?? 1) > 0;
+const cleanedUp = new Set();
+function cleanUpMyOldTables(list) {
+  for (const l of list) {
+    if (cleanedUp.has(l.code) || l.code === state.roomCode) continue;
+    const gone = !GAME_MODULES[l.game];
+    const stale = Date.now() - (l.createdAt || 0) > LOBBY_MAX_AGE * 3;
+    if (!gone && !stale) continue;
+    cleanedUp.add(l.code);
+    get(ref(db, `rooms/${l.code}/host`)).then((snap) => {
+      if (snap.val() !== state.uid) return;
+      return update(ref(db), { [`lobbies/${l.code}`]: null }).then(() => remove(ref(db, `rooms/${l.code}`)));
+    }).catch(() => {});
+  }
 }
 
 // Keep my seat marked online while this page is open.
@@ -393,7 +414,7 @@ function greeting() {
 
 function homeScreen() {
   const p = state.profile;
-  const fresh = state.lobbies.filter((l) => Date.now() - (l.createdAt || 0) < LOBBY_MAX_AGE && (l.online ?? 1) > 0);
+  const fresh = state.lobbies.filter(listingIsLive);
   const ready = GAMES.filter((g) => g.ready);
   const soon = GAMES.filter((g) => !g.ready);
   return `${topbar()}
@@ -626,7 +647,12 @@ function gameCtx() {
 /* ---------- Render with focus kept ---------- */
 
 let lastScreenKey = '';
+let renderGen = 0;
 function render() {
+  // A game screen can write to the database while it is being drawn, and
+  // that write can draw a newer screen before this one finishes. If so,
+  // keep the newer one.
+  const gen = ++renderGen;
   let html;
   if (!state.uid) html = `<p class="center muted" style="padding-top:30vh">Loading ${HUB_NAME}…</p>`;
   else if (!state.profile || state.route.name === 'profile') html = profileScreen();
@@ -634,6 +660,7 @@ function render() {
   else if (state.route.name === 'join') html = joinScreen();
   else if (state.route.name === 'room') html = roomScreen();
   else html = homeScreen();
+  if (gen !== renderGen) return;
   if (state.toast) html += `<div class="toast" role="status">${esc(state.toast)}</div>`;
 
   // Play the pop-in animation only when the screen changes, not on every live update.
