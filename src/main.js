@@ -5,12 +5,13 @@ import {
 } from 'firebase/database';
 import { db, auth, signIn, signInWithGoogle, signOutToGuest, usingEmulator } from './firebase.js';
 import { COLORS, colorById, token, DECK_LEVELS, levelById, GAMES, gameById } from './data.js';
+import * as fillblank from './games/fillblank.js';
 import { esc, newCode, roomLink, brandMark, gameArt } from './ui.js';
 
 export const HUB_NAME = 'The BoardRoom';
 // Hub games, keyed by id. Each module exports render, start, handle, hostTick
 // and optionally lobbyPanel and defaultSettings. Who Said That? was removed Dec 18.
-const GAME_MODULES = {};
+const GAME_MODULES = { fillblank };
 const playableGames = () => GAMES.filter((g) => g.ready && !g.external && GAME_MODULES[g.id]);
 const LOBBY_MAX_AGE = 8 * 60 * 60 * 1000;
 

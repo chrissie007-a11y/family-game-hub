@@ -50,11 +50,15 @@ export const levelById = (id) => DECK_LEVELS.find((l) => l.id === id) || DECK_LE
 
 export const GAMES = [
   {
+    id: 'fillblank', name: 'Fill the Blank', ready: true,
+    blurb: 'A rotating judge reads a card with a blank. Play your funniest answer.',
+    meta: '3 to 10 players · 20 min', art: 'cards', grad: 'linear-gradient(135deg, #2a2d3a 0%, #15161c 60%, #0b0c10 100%)',
+  },
+  {
     id: 'cozy', name: 'Cozy Isles', ready: true, external: 'https://claude.ai/artifact/U7jLXig2hjdvCECdr7tuiG',
     blurb: 'Build roads and towns on a cute island. Plays in Claude for now.',
     meta: '2 to 6 players · 60 min', art: 'island', grad: 'linear-gradient(135deg, #3fd0c2 0%, #12a39a 45%, #0b6f74 100%)',
   },
-  { id: 'fillblank', name: 'Fill the Blank', ready: false, blurb: 'Play your funniest answer card. A rotating judge picks.', meta: 'Coming soon', art: 'cards', grad: 'linear-gradient(135deg, #7d6cd6, #3f3587)' },
   { id: 'lighthouse', name: 'Lighthouse Night', ready: false, blurb: 'Team up to guide boats home through a storm.', meta: 'Coming soon', art: 'lighthouse', grad: 'linear-gradient(135deg, #e8a93a, #a4600f)' },
   { id: 'dontsay', name: "Don't Say It", ready: false, blurb: 'Get your team to guess the word without the banned ones.', meta: 'Coming soon', art: 'buzzer', grad: 'linear-gradient(135deg, #ef7a5a, #a8392a)' },
 ];

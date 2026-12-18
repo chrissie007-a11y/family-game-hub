@@ -11,7 +11,9 @@
     },
     "lobbies": {
       ".read": "auth != null",
-      ".indexOn": ["createdAt"],
+      ".indexOn": [
+        "createdAt"
+      ],
       "$code": {
         ".write": "auth != null && (root.child('rooms/' + $code + '/host').val() === auth.uid || newData.parent().parent().child('rooms/' + $code + '/host').val() === auth.uid)",
         ".validate": "!newData.exists() || (newData.hasChildren(['game', 'name', 'createdAt']) && newData.child('name').isString() && newData.child('name').val().length <= 40)"
@@ -34,7 +36,9 @@
         },
         "done": {
           ".write": "auth != null && data.parent().child('host').val() === auth.uid",
-          "$uid": { ".write": "auth != null && auth.uid === $uid" }
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid"
+          }
         },
         "custom": {
           ".write": "auth != null && data.parent().child('host').val() === auth.uid",
@@ -42,6 +46,9 @@
             ".write": "auth != null && !data.exists() && newData.child('by').val() === auth.uid && data.parent().parent().child('players/' + auth.uid).exists()",
             ".validate": "newData.child('text').isString() && newData.child('text').val().length >= 3 && newData.child('text').val().length <= 140 && newData.child('level').val().matches(/^(family|grownups|afterdark)$/)"
           }
+        },
+        "pick": {
+          ".write": "auth != null && (data.parent().child('round/judge').val() === auth.uid || data.parent().child('host').val() === auth.uid)"
         },
         "$other": {
           ".write": "auth != null && data.parent().child('host').val() === auth.uid"
@@ -61,6 +68,17 @@
         "guesses": {
           "$uid": {
             ".write": "auth != null && auth.uid === $uid && root.child('rooms/' + $code + '/players/' + auth.uid).exists()"
+          }
+        },
+        "hands": {
+          "$uid": {
+            ".read": "auth != null && auth.uid === $uid"
+          }
+        },
+        "plays": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && root.child('rooms/' + $code + '/players/' + auth.uid).exists()",
+            ".validate": "newData.child('text').isString() && newData.child('text').val().length <= 140 && newData.child('rid').isString()"
           }
         }
       }
