@@ -3,11 +3,10 @@
 A free family game hub. Start a table, share a 4-letter code or link, and
 anyone can join from their phone with no account: just a name and a color.
 
-First game: **Who Said That?** Everyone answers a question in secret, the
-answers are shown without names, and everyone guesses who wrote each one.
-The host picks the card level: Family (kid-safe, default), Grown-ups or
-After Dark. Family members can add their own questions, tagged by level.
-The end screen keeps a family memory book of every answer.
+Games: Cozy Isles is linked from the shelf (it still runs in Claude).
+Who Said That? was built first and removed on Dec 18, 2026 (Chrissie didn't
+love it); it is in the git history (commit bc1f223) if ever wanted back.
+The next hub game is still to be chosen.
 
 ## Accounts
 
@@ -29,7 +28,6 @@ Settings > Authorized domains.
 ## Files
 
 - `src/main.js`: the hub (profiles, home, start a table, join, waiting room, presence, host handoff).
-- `src/games/whosaid.js`: Who Said That? game. `whosaid-questions.js` is the question deck with level tags.
 - `src/data.js`: player colors and symbols (same as Cozy Isles), card levels, games shelf.
 - `src/firebase-config.js`: paste the Firebase web config here.
 - `database.rules.json`: database security rules. Paste into Firebase console > Realtime Database > Rules.

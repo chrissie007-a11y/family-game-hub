@@ -50,11 +50,6 @@ export const levelById = (id) => DECK_LEVELS.find((l) => l.id === id) || DECK_LE
 
 export const GAMES = [
   {
-    id: 'whosaid', name: 'Who Said That?', ready: true,
-    blurb: 'Everyone answers a question in secret. Guess who wrote each answer.',
-    meta: '3 to 12 players · 10 min', art: 'speech', grad: 'linear-gradient(135deg, #e35d7e 0%, #b83260 55%, #6d1f4a 100%)',
-  },
-  {
     id: 'cozy', name: 'Cozy Isles', ready: true, external: 'https://claude.ai/artifact/U7jLXig2hjdvCECdr7tuiG',
     blurb: 'Build roads and towns on a cute island. Plays in Claude for now.',
     meta: '2 to 6 players · 60 min', art: 'island', grad: 'linear-gradient(135deg, #3fd0c2 0%, #12a39a 45%, #0b6f74 100%)',
