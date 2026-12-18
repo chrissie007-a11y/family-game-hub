@@ -1,0 +1,592 @@
+import './style.css';
+import {
+  ref, onValue, update, set, remove, onDisconnect, serverTimestamp, push,
+  query, orderByChild, limitToLast, off,
+} from 'firebase/database';
+import { db, signIn, usingEmulator } from './firebase.js';
+import { COLORS, colorById, token, DECK_LEVELS, levelById, GAMES, gameById } from './data.js';
+import { esc, newCode, roomLink, brandMark, raccoon, gameArt } from './ui.js';
+import * as whosaid from './games/whosaid.js';
+
+export const HUB_NAME = 'The BoardRoom';
+const GAME_MODULES = { whosaid };
+const LOBBY_MAX_AGE = 8 * 60 * 60 * 1000;
+
+const app = document.getElementById('app');
+
+const state = {
+  uid: null,
+  profile: loadProfile(),
+  route: parseRoute(),
+  room: null,
+  roomCode: null,
+  roomMissing: false,
+  lobbies: [],
+  drafts: {},
+  ui: {},
+  toast: '',
+  connected: false,
+};
+
+function loadProfile() {
+  try { return JSON.parse(localStorage.getItem('hub.profile')) || null; } catch { return null; }
+}
+function saveProfile(p) {
+  state.profile = p;
+  localStorage.setItem('hub.profile', JSON.stringify(p));
+}
+
+function parseRoute() {
+  const h = location.hash.replace(/^#\/?/, '');
+  const [name, arg] = h.split('/');
+  if (name === 'r' && arg) return { name: 'room', code: arg.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4) };
+  if (name === 'new') return { name: 'create' };
+  if (name === 'join') return { name: 'join' };
+  if (name === 'me') return { name: 'profile' };
+  return { name: 'home' };
+}
+const go = (hash) => { location.hash = hash; };
+
+let toastTimer;
+function toast(msg) {
+  state.toast = msg;
+  render();
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { state.toast = ''; render(); }, 2600);
+}
+
+/* ---------- Data subscriptions ---------- */
+
+let roomUnsub = null;
+let lobbiesUnsub = null;
+
+function watchRoom(code) {
+  if (state.roomCode === code) return;
+  stopRoom();
+  state.roomCode = code;
+  state.room = null;
+  state.roomMissing = false;
+  state.ui = {};
+  const r = ref(db, `rooms/${code}`);
+  const cb = onValue(r, (snap) => {
+    state.room = snap.val();
+    state.roomMissing = !snap.exists();
+    afterRoomChange();
+    render();
+  }, (err) => { console.error(err); state.roomMissing = true; render(); });
+  roomUnsub = () => off(r, 'value', cb);
+}
+function stopRoom() {
+  if (roomUnsub) roomUnsub();
+  roomUnsub = null;
+  state.roomCode = null;
+  state.room = null;
+}
+
+function watchLobbies() {
+  if (lobbiesUnsub) return;
+  const q = query(ref(db, 'lobbies'), orderByChild('createdAt'), limitToLast(25));
+  const cb = onValue(q, (snap) => {
+    const list = [];
+    snap.forEach((c) => { list.push({ code: c.key, ...c.val() }); });
+    state.lobbies = list.reverse();
+    render();
+  }, (err) => console.error(err));
+  lobbiesUnsub = () => off(q, 'value', cb);
+}
+
+// Keep my seat marked online while this page is open.
+function watchPresence() {
+  onValue(ref(db, '.info/connected'), (snap) => {
+    state.connected = !!snap.val();
+    if (state.connected) markOnline();
+    render();
+  });
+}
+function markOnline() {
+  const code = state.roomCode;
+  if (!code || !state.room?.players?.[state.uid]) return;
+  const r = ref(db, `rooms/${code}/players/${state.uid}/online`);
+  onDisconnect(r).set(false);
+  set(r, true).catch(() => {});
+}
+
+let lastOnlineMark = '';
+function afterRoomChange() {
+  const room = state.room;
+  const code = state.roomCode;
+  if (!room || !state.uid) return;
+  const me = room.players?.[state.uid];
+
+  // Join automatically when arriving from a link (profile is already set).
+  if (!me && state.profile && !state.ui.joining && !state.ui.left) {
+    joinRoom(code);
+    return;
+  }
+  if (me && lastOnlineMark !== code && state.connected) {
+    lastOnlineMark = code;
+    markOnline();
+  }
+  if (me && me.online === false && state.connected) markOnline();
+
+  maybeClaimHost();
+  if (room.host === state.uid) {
+    syncLobbyListing();
+    const mod = GAME_MODULES[room.game];
+    if (mod?.hostTick) mod.hostTick(gameCtx());
+  }
+}
+
+// If the host's phone goes away, the longest-seated online player takes over.
+function maybeClaimHost() {
+  const room = state.room;
+  const players = room.players || {};
+  const host = players[room.host];
+  if (host && host.online !== false) return;
+  const online = Object.entries(players).filter(([, p]) => p.online).sort((a, b) => (a[1].joinedAt || 0) - (b[1].joinedAt || 0));
+  if (online[0]?.[0] === state.uid && room.host !== state.uid) {
+    set(ref(db, `rooms/${state.roomCode}/host`), state.uid).catch(() => {});
+  }
+}
+
+let lastListing = '';
+function syncLobbyListing() {
+  const room = state.room;
+  const players = Object.values(room.players || {});
+  const listing = {
+    game: room.game,
+    name: room.name,
+    hostName: room.players?.[room.host]?.name || '',
+    createdAt: room.createdAt || Date.now(),
+    count: players.length,
+    online: players.filter((p) => p.online).length,
+    status: room.status === 'lobby' ? 'lobby' : 'playing',
+    deck: room.settings?.deck || 'family',
+  };
+  const key = JSON.stringify(listing);
+  if (key === lastListing) return;
+  lastListing = key;
+  set(ref(db, `lobbies/${state.roomCode}`), listing).catch((e) => console.warn('listing', e));
+}
+
+/* ---------- Actions ---------- */
+
+async function joinRoom(code) {
+  state.ui.joining = true;
+  const p = state.profile;
+  const taken = new Set(Object.entries(state.room?.players || {}).filter(([id]) => id !== state.uid).map(([, pl]) => pl.color));
+  let color = p.color;
+  if (taken.has(color)) color = (COLORS.find((c) => !taken.has(c.id)) || COLORS[0]).id;
+  try {
+    await set(ref(db, `rooms/${code}/players/${state.uid}`), {
+      name: p.name, color, joinedAt: serverTimestamp(), online: true,
+    });
+    if (color !== p.color) toast(`${colorById(p.color).name} was taken, so you're ${colorById(color).name} at this table.`);
+  } catch (e) {
+    console.error(e);
+    toast("Couldn't join that table.");
+  }
+  state.ui.joining = false;
+}
+
+async function createTable() {
+  const d = state.drafts;
+  const gameId = state.ui.newGame || 'whosaid';
+  const mod = GAME_MODULES[gameId];
+  const name = (d['table-name'] || `${state.profile.name}'s table`).trim().slice(0, 40);
+  const settings = { ...(mod.defaultSettings || {}), deck: state.ui.newDeck || 'family' };
+  if (state.ui.newRounds) settings.rounds = state.ui.newRounds;
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const code = newCode();
+    const now = Date.now();
+    try {
+      await update(ref(db), {
+        [`rooms/${code}`]: {
+          host: state.uid, game: gameId, name, createdAt: now, status: 'lobby', settings,
+          players: { [state.uid]: { name: state.profile.name, color: state.profile.color, joinedAt: now, online: true } },
+        },
+        [`lobbies/${code}`]: {
+          game: gameId, name, hostName: state.profile.name, createdAt: now, count: 1, online: 1, status: 'lobby', deck: settings.deck,
+        },
+      });
+      state.drafts['table-name'] = '';
+      go(`/r/${code}`);
+      return;
+    } catch (e) {
+      console.warn('code taken or denied, retrying', e?.code);
+    }
+  }
+  toast("Couldn't start a table. Check your connection and try again.");
+}
+
+async function leaveTable() {
+  const code = state.roomCode;
+  const room = state.room;
+  if (!code || !room) return go('/');
+  state.ui.left = true;
+  const others = Object.entries(room.players || {}).filter(([id, p]) => id !== state.uid && p.online);
+  try {
+    if (room.host === state.uid) {
+      if (others.length) {
+        await set(ref(db, `rooms/${code}/host`), others[0][0]);
+      } else {
+        await remove(ref(db, `lobbies/${code}`));
+        await remove(ref(db, `private/${code}`));
+        await remove(ref(db, `rooms/${code}`));
+        go('/');
+        return;
+      }
+    }
+    await onDisconnect(ref(db, `rooms/${code}/players/${state.uid}/online`)).cancel();
+    await remove(ref(db, `rooms/${code}/players/${state.uid}`));
+  } catch (e) { console.warn(e); }
+  go('/');
+}
+
+async function share(code) {
+  const url = roomLink(code);
+  const text = `Come play with us on ${HUB_NAME}! Room code ${code}`;
+  if (navigator.share) {
+    try { await navigator.share({ title: HUB_NAME, text, url }); return; } catch { /* cancelled */ }
+  }
+  try { await navigator.clipboard.writeText(url); toast('Link copied. Paste it in a text to the family.'); }
+  catch { prompt('Copy this link:', url); }
+}
+
+/* ---------- Screens ---------- */
+
+function topbar() {
+  const p = state.profile;
+  return `<header class="topbar">
+    <a class="brand" href="#/">${brandMark}<span class="display">${HUB_NAME}</span></a>
+    ${p ? `<a class="me-chip" href="#/me" aria-label="Edit your name and color">${token(p.color, 34)}<span>${esc(p.name)}</span></a>` : ''}
+  </header>
+  ${usingEmulator ? '<p class="banner small" style="margin-bottom:14px">Test mode: running on the local Firebase emulator, not the real database.</p>' : ''}
+  ${state.uid && !state.connected ? '<p class="banner small" style="margin-bottom:14px">Reconnecting…</p>' : ''}`;
+}
+
+function colorPicker(selected, taken = new Set()) {
+  return `<div class="colors" role="group" aria-label="Your color">${COLORS.map((c) => {
+    const isTaken = taken.has(c.id) && c.id !== selected;
+    return `<button type="button" class="pick ${isTaken ? 'taken' : ''}" data-action="pick-color" data-color="${c.id}" aria-pressed="${c.id === selected}" ${isTaken ? 'disabled aria-label="' + c.name + ', taken"' : ''}>${token(c.id, 40)}<span>${c.name}</span></button>`;
+  }).join('')}</div>`;
+}
+
+function profileScreen() {
+  const p = state.profile || {};
+  const name = state.drafts['profile-name'] ?? p.name ?? '';
+  const color = state.ui.pickColor || p.color || 'blue';
+  const pending = state.route.name === 'room' ? state.route.code : null;
+  return `${topbar()}
+  <main class="card stack pop" style="max-width:560px;margin:0 auto">
+    <div class="row" style="justify-content:center">${raccoon}</div>
+    <h1 class="center">${p.name ? 'Your profile' : `Welcome to ${HUB_NAME}!`}</h1>
+    <p class="center muted">${pending ? `You're joining table <strong>${esc(pending)}</strong>. ` : ''}Pick a name and a color. No account needed; this phone remembers you.</p>
+    <label class="field">Your name
+      <input type="text" id="profile-name" maxlength="24" autocomplete="nickname" placeholder="Grandma Jo" value="${esc(name)}">
+    </label>
+    <div class="stack" style="gap:8px"><strong>Your color and symbol</strong>${colorPicker(color)}</div>
+    <button class="btn primary block" data-action="save-profile">${pending ? 'Join the table' : 'Save'}</button>
+    ${p.name ? '<a class="linkish center" href="#/">Cancel</a>' : ''}
+  </main>`;
+}
+
+function timeAgo(ts) {
+  const m = Math.round((Date.now() - ts) / 60000);
+  if (m < 1) return 'just now';
+  if (m < 60) return `${m} min ago`;
+  return `${Math.round(m / 60)} hr ago`;
+}
+
+function homeScreen() {
+  const p = state.profile;
+  const fresh = state.lobbies.filter((l) => Date.now() - (l.createdAt || 0) < LOBBY_MAX_AGE && (l.online ?? 1) > 0);
+  return `${topbar()}
+  <div class="grid-2">
+    <section class="card stack pop">
+      <div class="row" style="flex-wrap:nowrap">
+        ${raccoon.replace('class="hero-raccoon"', 'class="hero-raccoon" style="width:84px"')}
+        <div><h1>Hi ${esc(p.name)}!</h1><p class="muted">Start a table or join the family.</p></div>
+      </div>
+      <a class="btn primary block" href="#/new">Start a table</a>
+      <a class="btn block" href="#/join">Join with a code</a>
+    </section>
+    <section class="card stack pop">
+      <h2>Tables open now</h2>
+      ${fresh.length ? `<div class="tables">${fresh.map((l) => `
+        <div class="table-row">
+          <div class="grow">
+            <div style="font-weight:800">${esc(l.name)}</div>
+            <div class="small muted">${esc(gameById(l.game)?.name || l.game)} · ${l.count || 1} ${l.count === 1 ? 'player' : 'players'} · ${l.status === 'lobby' ? 'waiting to start' : 'playing'} · ${timeAgo(l.createdAt)}</div>
+          </div>
+          <span class="badge ${esc(l.deck)}">${esc(levelById(l.deck).name)}</span>
+          <a class="btn small go" href="#/r/${esc(l.code)}">Join</a>
+        </div>`).join('')}</div>`
+        : '<p class="muted">No tables right now. Start one and send the link to the family.</p>'}
+    </section>
+  </div>
+  <section class="card stack" style="margin-top:18px">
+    <h2>Games</h2>
+    <div class="shelf">${GAMES.map((g) => gameTile(g, g.ready ? (g.external ? `href="${g.external}" target="_blank" rel="noopener"` : `href="#/new" data-action="choose-new-game" data-game="${g.id}"`) : '')).join('')}</div>
+  </section>`;
+}
+
+function gameTile(g, attrs, pressed) {
+  const tag = g.ready ? 'a' : 'div';
+  return `<${tag} class="game ${g.ready ? '' : 'soon'}" ${attrs} ${pressed !== undefined ? `aria-pressed="${pressed}" role="button" tabindex="0"` : ''}>
+    <div class="game-art">${gameArt[g.art] || ''}</div>
+    <h3>${esc(g.name)}</h3>
+    <p class="small muted">${esc(g.blurb)}</p>
+    <p class="small" style="font-weight:800">${esc(g.meta)}${g.external ? ' · opens in Claude' : ''}</p>
+  </${tag}>`;
+}
+
+function levelPicker(selected, action = 'pick-deck') {
+  return `<div class="levels" role="group" aria-label="Card level">${DECK_LEVELS.map((l) => `
+    <button type="button" class="level" data-action="${action}" data-level="${l.id}" aria-pressed="${l.id === selected}">
+      <strong>${l.name}</strong><span>${l.blurb}</span>
+    </button>`).join('')}</div>`;
+}
+
+function createScreen() {
+  const gameId = state.ui.newGame || 'whosaid';
+  const deck = state.ui.newDeck || 'family';
+  const rounds = state.ui.newRounds || whosaid.defaultSettings.rounds;
+  const playable = GAMES.filter((g) => g.ready && !g.external);
+  return `${topbar()}
+  <main class="card stack pop" style="max-width:720px;margin:0 auto">
+    <h1>Start a table</h1>
+    <div class="stack" style="gap:8px"><strong>Pick a game</strong>
+      <div class="shelf">${playable.map((g) => gameTile(g, `data-action="choose-new-game" data-game="${g.id}"`, g.id === gameId)).join('')}</div>
+    </div>
+    <label class="field">Table name
+      <input type="text" id="table-name" maxlength="40" placeholder="${esc(state.profile.name)}'s table" value="${esc(state.drafts['table-name'] || '')}">
+    </label>
+    <div class="stack" style="gap:8px"><strong>Card level</strong>${levelPicker(deck, 'new-deck')}</div>
+    <div class="stack" style="gap:8px"><strong>Questions</strong>
+      <div class="row">${[3, 5, 8, 12].map((n) => `<button type="button" class="chip" data-action="new-rounds" data-n="${n}" aria-pressed="${n === rounds}" style="padding:6px 16px">${n}</button>`).join('')}</div>
+    </div>
+    <button class="btn primary block" data-action="create">Open the table</button>
+    <a class="linkish center" href="#/">Back</a>
+  </main>`;
+}
+
+function joinScreen() {
+  const code = state.drafts['join-code'] || '';
+  return `${topbar()}
+  <main class="card stack pop" style="max-width:480px;margin:0 auto">
+    <h1>Join a table</h1>
+    <p class="muted">Type the 4-letter code from the host's screen.</p>
+    <label class="field">Room code
+      <input type="text" id="join-code" class="code-input" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD" value="${esc(code)}">
+    </label>
+    <button class="btn primary block" data-action="join-code">Join</button>
+    <a class="linkish center" href="#/">Back</a>
+  </main>`;
+}
+
+function seatsBlock(room) {
+  const players = Object.entries(room.players || {}).sort((a, b) => (a[1].joinedAt || 0) - (b[1].joinedAt || 0));
+  return `<div class="seats">${players.map(([id, p]) => `
+    <div class="seat ${p.online ? '' : 'away'}">
+      ${token(p.color, 38, colorById(p.color).name)}
+      <div style="min-width:0">
+        <div class="name">${esc(p.name)}${id === state.uid ? ' (you)' : ''}</div>
+        <div class="small muted">${id === room.host ? 'Host · ' : ''}${p.online ? 'here' : 'away'}</div>
+      </div>
+    </div>`).join('')}
+    <button class="seat empty" data-action="share" style="font:inherit;cursor:pointer">+ Invite someone</button>
+  </div>`;
+}
+
+function waitingRoom(room) {
+  const isHost = room.host === state.uid;
+  const mod = GAME_MODULES[room.game];
+  const game = gameById(room.game);
+  const deck = room.settings?.deck || 'family';
+  const taken = new Set(Object.entries(room.players || {}).filter(([id]) => id !== state.uid).map(([, p]) => p.color));
+  const me = room.players?.[state.uid];
+  const count = Object.keys(room.players || {}).length;
+  return `<div class="grid-2">
+    <section class="card stack pop">
+      <div class="row" style="justify-content:space-between">
+        <div><p class="small muted">${esc(game?.name || '')}</p><h1>${esc(room.name)}</h1></div>
+        <span class="badge ${deck}">${levelById(deck).name} cards</span>
+      </div>
+      <div class="center stack" style="gap:6px;padding:10px 0">
+        <p class="small muted">Room code</p>
+        <div class="code-big" aria-label="Room code ${[...state.roomCode].join(' ')}">${esc(state.roomCode)}</div>
+      </div>
+      <div class="row"><button class="btn sun" data-action="share" style="flex:1">Share the link</button><button class="btn" data-action="copy-link" style="flex:1">Copy link</button></div>
+      <h2>At the table (${count})</h2>
+      ${seatsBlock(room)}
+      ${me ? `<details><summary style="cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center">Change my color</summary>${colorPicker(me.color, taken).replaceAll('pick-color', 'seat-color')}</details>` : ''}
+    </section>
+    <section class="card stack pop">
+      ${mod.lobbyPanel ? mod.lobbyPanel(gameCtx()) : ''}
+      ${isHost ? `
+        <div class="stack" style="gap:8px"><strong>Card level</strong>${levelPicker(deck, 'room-deck')}</div>
+        <button class="btn go block" data-action="start" ${count < 2 ? 'disabled' : ''}>Start the game</button>
+        <p class="small muted center">${count < 3 ? 'Best with 3 or more players. You can start with 2 to try it out.' : 'Everyone here? Start when ready.'}</p>`
+        : `<p class="banner center">Waiting for ${esc(room.players?.[room.host]?.name || 'the host')} to start…</p>`}
+      <button class="linkish" data-action="leave">Leave this table</button>
+    </section>
+  </div>`;
+}
+
+function roomScreen() {
+  const code = state.route.code;
+  if (state.roomMissing) {
+    return `${topbar()}<main class="card stack center" style="max-width:480px;margin:0 auto">
+      <h1>Table ${esc(code)} isn't open</h1><p class="muted">Check the code, or ask the host to send the link again.</p>
+      <a class="btn primary" href="#/join">Try another code</a><a class="linkish" href="#/">Back to ${HUB_NAME}</a></main>`;
+  }
+  const room = state.room;
+  if (!room) return `${topbar()}<p class="center muted">Opening table ${esc(code)}…</p>`;
+  if (!room.players?.[state.uid]) {
+    if (state.ui.left) return `${topbar()}<main class="card stack center" style="max-width:480px;margin:0 auto"><h1>You left ${esc(room.name)}</h1><button class="btn primary" data-action="rejoin">Join again</button><a class="linkish" href="#/">Back to ${HUB_NAME}</a></main>`;
+    return `${topbar()}<p class="center muted">Taking a seat…</p>`;
+  }
+  const mod = GAME_MODULES[room.game];
+  if (!mod) return `${topbar()}<p class="card">This table is for a game this hub doesn't have yet.</p>`;
+  const body = room.status === 'lobby' ? waitingRoom(room) : mod.render(gameCtx());
+  return `${topbar()}${body}`;
+}
+
+function gameCtx() {
+  return {
+    db, room: state.room, code: state.roomCode, uid: state.uid,
+    isHost: state.room?.host === state.uid,
+    me: state.room?.players?.[state.uid],
+    ui: state.ui, drafts: state.drafts, toast, render,
+    levelPicker,
+  };
+}
+
+/* ---------- Render with focus kept ---------- */
+
+let lastScreenKey = '';
+function render() {
+  let html;
+  if (!state.uid) html = `<p class="center muted" style="padding-top:30vh">Loading ${HUB_NAME}…</p>`;
+  else if (!state.profile || state.route.name === 'profile') html = profileScreen();
+  else if (state.route.name === 'create') html = createScreen();
+  else if (state.route.name === 'join') html = joinScreen();
+  else if (state.route.name === 'room') html = roomScreen();
+  else html = homeScreen();
+  if (state.toast) html += `<div class="toast" role="status">${esc(state.toast)}</div>`;
+
+  // Play the pop-in animation only when the screen changes, not on every live update.
+  const screenKey = `${state.route.name}|${state.room?.status}|${state.room?.round?.rid}|${state.room?.done?.[state.uid] ? 1 : 0}`;
+  if (screenKey === lastScreenKey) html = html.replaceAll(' pop"', '"');
+  lastScreenKey = screenKey;
+
+  const active = document.activeElement;
+  const focusId = active?.id;
+  const sel = focusId && 'selectionStart' in active ? [active.selectionStart, active.selectionEnd] : null;
+  const openDetails = [...app.querySelectorAll('details[open]')].length;
+  app.innerHTML = html;
+  if (openDetails) app.querySelectorAll('details').forEach((d) => { d.open = true; });
+  if (focusId) {
+    const el = document.getElementById(focusId);
+    if (el) { el.focus(); if (sel) try { el.setSelectionRange(sel[0], sel[1]); } catch { /* not text */ } }
+  }
+}
+
+/* ---------- Events ---------- */
+
+app.addEventListener('input', (e) => {
+  const el = e.target;
+  if (!el.id) return;
+  if (el.id === 'join-code') el.value = el.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
+  state.drafts[el.id] = el.value;
+});
+
+app.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' || e.target.tagName !== 'INPUT') return;
+  const map = { 'profile-name': 'save-profile', 'join-code': 'join-code', 'table-name': 'create' };
+  const act = map[e.target.id];
+  if (act) { e.preventDefault(); handle(act, e.target); }
+  else if (state.room) { const mod = GAME_MODULES[state.room.game]; mod?.onEnter?.(e.target.id, gameCtx()); }
+});
+
+app.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-action]');
+  if (!el) return;
+  const act = el.dataset.action;
+  if (el.tagName === 'A' && act === 'choose-new-game') { state.ui.newGame = el.dataset.game; return; }
+  e.preventDefault();
+  handle(act, el);
+});
+
+async function handle(act, el) {
+  const room = state.room;
+  switch (act) {
+    case 'pick-color': state.ui.pickColor = el.dataset.color; render(); break;
+    case 'save-profile': {
+      const name = (state.drafts['profile-name'] ?? state.profile?.name ?? '').trim().slice(0, 24);
+      if (!name) { toast('Type your name first.'); return; }
+      const color = state.ui.pickColor || state.profile?.color || 'blue';
+      saveProfile({ name, color });
+      state.ui.pickColor = null;
+      if (state.route.name === 'room') { afterRoomChange(); render(); }
+      else go('/');
+      break;
+    }
+    case 'choose-new-game': state.ui.newGame = el.dataset.game; render(); break;
+    case 'new-deck': state.ui.newDeck = el.dataset.level; render(); break;
+    case 'new-rounds': state.ui.newRounds = Number(el.dataset.n); render(); break;
+    case 'create': createTable(); break;
+    case 'join-code': {
+      const code = (state.drafts['join-code'] || '').toUpperCase();
+      if (code.length !== 4) { toast('Room codes have 4 letters.'); return; }
+      state.drafts['join-code'] = '';
+      go(`/r/${code}`);
+      break;
+    }
+    case 'share': share(state.roomCode); break;
+    case 'copy-link':
+      try { await navigator.clipboard.writeText(roomLink(state.roomCode)); toast('Link copied.'); }
+      catch { prompt('Copy this link:', roomLink(state.roomCode)); }
+      break;
+    case 'seat-color':
+      await update(ref(db, `rooms/${state.roomCode}/players/${state.uid}`), { color: el.dataset.color });
+      saveProfile({ ...state.profile, color: el.dataset.color });
+      break;
+    case 'room-deck':
+      await update(ref(db, `rooms/${state.roomCode}/settings`), { deck: el.dataset.level });
+      break;
+    case 'start': GAME_MODULES[room.game].start(gameCtx()); break;
+    case 'leave': leaveTable(); break;
+    case 'rejoin': state.ui.left = false; joinRoom(state.roomCode); break;
+    default: {
+      const mod = room && GAME_MODULES[room.game];
+      if (mod?.handle) mod.handle(act, el, gameCtx());
+    }
+  }
+}
+
+/* ---------- Boot ---------- */
+
+function onRoute() {
+  state.route = parseRoute();
+  if (state.route.name === 'room') watchRoom(state.route.code);
+  else stopRoom();
+  if (state.route.name === 'home') watchLobbies();
+  window.scrollTo(0, 0);
+  render();
+}
+window.addEventListener('hashchange', onRoute);
+
+render();
+signIn().then((user) => {
+  state.uid = user.uid;
+  watchPresence();
+  onRoute();
+}).catch((e) => {
+  console.error(e);
+  app.innerHTML = `<main class="card stack center" style="max-width:480px;margin:20vh auto 0"><h1>Can't reach ${HUB_NAME}</h1><p class="muted">Check your internet and reload the page.</p></main>`;
+});
+
+// Exposed for the game modules.
+export { push, ref, update, set, remove };
