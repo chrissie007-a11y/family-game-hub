@@ -56,7 +56,7 @@ export const GAMES = [
   {
     id: 'cozy', name: 'Cozy Isles', ready: true, external: 'https://claude.ai/artifact/U7jLXig2hjdvCECdr7tuiG',
     blurb: 'Build roads and towns on a cute island. Plays in Claude for now.',
-    meta: '2 to 6 players · 60 min', art: 'island', grad: 'linear-gradient(135deg, #2bb3a6 0%, #11797a 55%, #0b3f52 100%)',
+    meta: '2 to 6 players · 60 min', art: 'island', grad: 'linear-gradient(135deg, #3fd0c2 0%, #12a39a 45%, #0b6f74 100%)',
   },
   { id: 'fillblank', name: 'Fill the Blank', ready: false, blurb: 'Play your funniest answer card. A rotating judge picks.', meta: 'Coming soon', art: 'cards', grad: 'linear-gradient(135deg, #7d6cd6, #3f3587)' },
   { id: 'lighthouse', name: 'Lighthouse Night', ready: false, blurb: 'Team up to guide boats home through a storm.', meta: 'Coming soon', art: 'lighthouse', grad: 'linear-gradient(135deg, #e8a93a, #a4600f)' },

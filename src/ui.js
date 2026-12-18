@@ -19,7 +19,7 @@ export const roomLink = (code) => `${location.origin}${location.pathname}${locat
 
 export const brandMark = `<svg class="brand-mark" viewBox="0 0 48 48" aria-hidden="true">
   <rect x="4" y="4" width="40" height="40" rx="11" fill="#15161c"/>
-  <g fill="#fff"><circle cx="16" cy="16" r="3.6"/><circle cx="24" cy="24" r="3.6"/></g><circle cx="32" cy="32" r="3.6" fill="#ff8fab"/>
+  <g fill="#fff"><circle cx="16" cy="16" r="3.6"/><circle cx="24" cy="24" r="3.6"/></g><circle cx="32" cy="32" r="3.6" fill="#3fd0c2"/>
 </svg>`;
 
 // A friendly raccoon face, the hub mascot.
@@ -39,7 +39,7 @@ export const raccoon = `<svg class="hero-raccoon" viewBox="0 0 120 100" role="im
 // Simple white line glyphs, drawn over each game's gradient.
 export const gameArt = {
   speech: `<svg viewBox="0 0 64 64" aria-hidden="true" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 14h30a5 5 0 0 1 5 5v14a5 5 0 0 1-5 5H22l-8 7v-7H8a5 5 0 0 1-5-5V19a5 5 0 0 1 5-5z" fill="rgba(255,255,255,.12)"/><path d="M47 24h9a5 5 0 0 1 5 5v13a5 5 0 0 1-5 5h-3v7l-8-7H32a5 5 0 0 1-5-5v-2"/><path d="M19 23.5a4 4 0 1 1 5.5 3.7c-1 .4-1.5 1.2-1.5 2.3v.5"/><circle cx="23" cy="33.5" r=".6" fill="#fff"/></svg>`,
-  island: `<svg viewBox="0 0 64 64" aria-hidden="true" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="48" cy="15" r="5"/><path d="M10 44c4-11 13-17 22-17s18 6 22 17" fill="rgba(255,255,255,.12)"/><path d="M27 35v-6l5-4.5 5 4.5v6"/><path d="M4 46c4 0 4-3 8-3s4 3 8 3 4-3 8-3 4 3 8 3 4-3 8-3 4 3 8 3 4-3 8-3"/><path d="M4 54c4 0 4-3 8-3s4 3 8 3 4-3 8-3 4 3 8 3 4-3 8-3 4 3 8 3 4-3 8-3" opacity=".55"/></svg>`,
+  island: `<svg viewBox="0 0 64 64" aria-hidden="true" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="52" cy="11" r="4"/><path d="M8 45c3-6 12-9 24-9s21 3 24 9" fill="rgba(255,255,255,.14)"/><path d="M19 38c1-9 0-16-3-22"/><path d="M16 16c-4-3-9-3-12 0M16 16c-1-4-5-7-9-7M16 16c3-4 8-5 12-3M16 16c4-1 8 1 10 5M16 16c-2 2-3 6-2 9"/><path d="M33 37v-6h14v6"/><path d="M30 31l10-8 10 8z" fill="rgba(255,255,255,.18)"/><path d="M38 37v-4h4v4"/><path d="M4 50c4 0 4-3 8-3s4 3 8 3 4-3 8-3 4 3 8 3 4-3 8-3 4 3 8 3 4-3 8-3"/><path d="M8 57c4 0 4-3 8-3s4 3 8 3 4-3 8-3 4 3 8 3 4-3 8-3 4 3 8 3" opacity=".55"/></svg>`,
   cards: `<svg viewBox="0 0 64 64" aria-hidden="true" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="10" y="14" width="24" height="34" rx="4" transform="rotate(-10 22 31)" fill="rgba(255,255,255,.12)"/><rect x="30" y="14" width="24" height="34" rx="4" transform="rotate(8 42 31)"/><path d="M37 30h11" transform="rotate(8 42 31)"/></svg>`,
   lighthouse: `<svg viewBox="0 0 64 64" aria-hidden="true" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M26 54l3-30h6l3 30z" fill="rgba(255,255,255,.12)"/><rect x="27" y="14" width="10" height="9" rx="2"/><path d="M38 17l20-7M38 20l20 4" opacity=".7"/><path d="M20 54h24"/></svg>`,
   buzzer: `<svg viewBox="0 0 64 64" aria-hidden="true" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="32" cy="44" rx="22" ry="7"/><path d="M14 44v-8a18 8 0 0 1 36 0v8" fill="rgba(255,255,255,.12)"/><path d="M32 12v8M20 16l4 6M44 16l-4 6"/></svg>`,
