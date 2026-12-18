@@ -1,9 +1,9 @@
 import './style.css';
 import {
   ref, onValue, update, set, remove, onDisconnect, serverTimestamp, push,
-  query, orderByChild, limitToLast, off,
+  query, orderByChild, limitToLast, off, get,
 } from 'firebase/database';
-import { db, signIn, usingEmulator } from './firebase.js';
+import { db, auth, signIn, signInWithGoogle, signOutToGuest, usingEmulator } from './firebase.js';
 import { COLORS, colorById, token, DECK_LEVELS, levelById, GAMES, gameById } from './data.js';
 import { esc, newCode, roomLink, brandMark, raccoon, gameArt } from './ui.js';
 import * as whosaid from './games/whosaid.js';
@@ -26,15 +26,83 @@ const state = {
   ui: {},
   toast: '',
   connected: false,
+  account: { google: false },
 };
 
 function loadProfile() {
   try { return JSON.parse(localStorage.getItem('hub.profile')) || null; } catch { return null; }
 }
-function saveProfile(p) {
+function saveProfile(p, { remote = true } = {}) {
   state.profile = p;
   localStorage.setItem('hub.profile', JSON.stringify(p));
+  if (remote && state.account?.google && state.uid) {
+    set(ref(db, `users/${state.uid}/profile`), { name: p.name, color: p.color }).catch((e) => console.warn('profile save', e));
+  }
 }
+
+/* ---------- Optional Google account ---------- */
+
+function readAccount(user) {
+  const g = user?.providerData?.find((pd) => pd.providerId === 'google.com');
+  state.account = g ? { google: true, email: g.email || user.email || '' } : { google: false };
+}
+
+// Signed in with Google: the saved profile wins; if there is none yet, save this device's one.
+async function syncAccountProfile() {
+  if (!state.account?.google) return;
+  try {
+    const snap = await get(ref(db, `users/${state.uid}/profile`));
+    if (snap.exists()) saveProfile(snap.val(), { remote: false });
+    else if (state.profile) saveProfile(state.profile);
+  } catch (e) { console.warn('profile load', e); }
+}
+
+async function googleSignIn() {
+  try {
+    const { user, switched } = await signInWithGoogle();
+    readAccount(user);
+    if (switched) {
+      // This Google account belongs to a profile from another device: load it and start fresh here.
+      sessionStorage.setItem('hub.toast', 'Signed in. Welcome back!');
+      state.uid = user.uid;
+      await syncAccountProfile();
+      location.reload();
+      return;
+    }
+    await syncAccountProfile();
+    toast('Saved. Your profile will follow you to any device where you sign in with Google.');
+  } catch (e) {
+    console.warn(e);
+    if (e.code === 'auth/popup-closed-by-user' || e.code === 'auth/cancelled-popup-request') return;
+    if (e.code === 'auth/operation-not-allowed') toast('Google sign-in is not turned on in Firebase yet.');
+    else if (e.code === 'auth/unauthorized-domain') toast('This website is not on the Firebase authorized domains list yet.');
+    else if (e.code === 'auth/popup-blocked') toast('Your browser blocked the sign-in window. Allow pop-ups and try again.');
+    else toast("Couldn't sign in with Google. Try again.");
+  }
+}
+
+async function googleSignOut() {
+  if (!confirm('Sign out of Google on this device? You will start fresh as a guest here.')) return;
+  await signOutToGuest();
+  localStorage.removeItem('hub.profile');
+  location.hash = '#/';
+  location.reload();
+}
+
+function accountBlock() {
+  if (state.account?.google) {
+    return `<div class="stack" style="gap:6px;border-top:2px dashed var(--navy-soft);padding-top:14px">
+      <p class="small"><strong>Saved with Google</strong>${state.account.email ? ` as ${esc(state.account.email)}` : ''}. Sign in with the same Google account on any device to get this profile.</p>
+      <button class="linkish" data-action="google-signout" style="align-self:flex-start">Sign out on this device</button>
+    </div>`;
+  }
+  return `<div class="stack" style="gap:8px;border-top:2px dashed var(--navy-soft);padding-top:14px">
+    <p class="small muted">Optional: save your profile with Google so it follows you to your other phones and computers. You can keep playing as a guest without it.</p>
+    <button class="btn block" data-action="google-signin">${googleG} Save my profile with Google</button>
+  </div>`;
+}
+
+const googleG = `<svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.5l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.6 5.4 2.7 13.2l7.8 6.1C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.5 5.8c4.4-4 7.1-10 7.1-17.5z"/><path fill="#FBBC05" d="M10.5 28.7a14.5 14.5 0 0 1 0-9.4l-7.8-6.1a24 24 0 0 0 0 21.6z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.5-5.8c-2.1 1.4-4.9 2.3-8.4 2.3-6.3 0-11.6-4.2-13.5-9.9l-7.8 6.1C6.6 42.6 14.6 48 24 48z"/></svg>`;
 
 function parseRoute() {
   const h = location.hash.replace(/^#\/?/, '');
@@ -281,13 +349,14 @@ function profileScreen() {
   <main class="card stack pop" style="max-width:560px;margin:0 auto">
     <div class="row" style="justify-content:center">${raccoon}</div>
     <h1 class="center">${p.name ? 'Your profile' : `Welcome to ${HUB_NAME}!`}</h1>
-    <p class="center muted">${pending ? `You're joining table <strong>${esc(pending)}</strong>. ` : ''}Pick a name and a color. No account needed; this phone remembers you.</p>
+    <p class="center muted">${pending ? `You're joining table <strong>${esc(pending)}</strong>. ` : ''}Pick a name and a color. No account needed: this device remembers you.</p>
     <label class="field">Your name
       <input type="text" id="profile-name" maxlength="24" autocomplete="nickname" placeholder="Grandma Jo" value="${esc(name)}">
     </label>
     <div class="stack" style="gap:8px"><strong>Your color and symbol</strong>${colorPicker(color)}</div>
     <button class="btn primary block" data-action="save-profile">${pending ? 'Join the table' : 'Save'}</button>
     ${p.name ? '<a class="linkish center" href="#/">Cancel</a>' : ''}
+    ${accountBlock()}
   </main>`;
 }
 
@@ -530,9 +599,12 @@ async function handle(act, el) {
       saveProfile({ name, color });
       state.ui.pickColor = null;
       if (state.route.name === 'room') { afterRoomChange(); render(); }
+      else if (state.route.name === 'home') { watchLobbies(); render(); }
       else go('/');
       break;
     }
+    case 'google-signin': googleSignIn(); break;
+    case 'google-signout': googleSignOut(); break;
     case 'choose-new-game': state.ui.newGame = el.dataset.game; render(); break;
     case 'new-deck': state.ui.newDeck = el.dataset.level; render(); break;
     case 'new-rounds': state.ui.newRounds = Number(el.dataset.n); render(); break;
@@ -579,8 +651,12 @@ function onRoute() {
 window.addEventListener('hashchange', onRoute);
 
 render();
-signIn().then((user) => {
+signIn().then(async (user) => {
   state.uid = user.uid;
+  readAccount(user);
+  await syncAccountProfile();
+  const t = sessionStorage.getItem('hub.toast');
+  if (t) { sessionStorage.removeItem('hub.toast'); setTimeout(() => toast(t), 300); }
   watchPresence();
   onRoute();
 }).catch((e) => {

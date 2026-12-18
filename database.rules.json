@@ -1,5 +1,14 @@
 {
   "rules": {
+    "users": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid",
+        "profile": {
+          ".validate": "newData.child('name').isString() && newData.child('name').val().length >= 1 && newData.child('name').val().length <= 24 && newData.child('color').isString()"
+        }
+      }
+    },
     "lobbies": {
       ".read": "auth != null",
       ".indexOn": ["createdAt"],

@@ -9,6 +9,15 @@ The host picks the card level: Family (kid-safe, default), Grown-ups or
 After Dark. Family members can add their own questions, tagged by level.
 The end screen keeps a family memory book of every answer.
 
+## Accounts
+
+No account needed: players sign in anonymously and the device remembers
+them. Optional "Save my profile with Google" links the guest profile to a
+Google account (same id, nothing lost) so it follows them to other devices.
+Needs Firebase console > Authentication > Sign-in method > Google enabled,
+and the site's domain (e.g. `<user>.github.io`) under Authentication >
+Settings > Authorized domains.
+
 ## How it is hosted (free)
 
 - **Website:** GitHub Pages (free) builds and serves the site from this repo
