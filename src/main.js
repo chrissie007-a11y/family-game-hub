@@ -326,7 +326,7 @@ async function share(code) {
 function topbar() {
   const p = state.profile;
   return `<header class="topbar">
-    <a class="brand" href="#/">${brandMark}<span class="display">${HUB_NAME}</span></a>
+    <a class="brand" href="#/" aria-label="${HUB_NAME} home">${brandMark}<span class="display wordmark">The Board<span>Room</span></span></a>
     ${p ? `<a class="me-chip" href="#/me" aria-label="Edit your name and color">${token(p.color, 34)}<span>${esc(p.name)}</span></a>` : ''}
   </header>
   ${usingEmulator ? '<p class="banner small" style="margin-bottom:14px">Test mode: running on the local Firebase emulator, not the real database.</p>' : ''}
@@ -367,46 +367,106 @@ function timeAgo(ts) {
   return `${Math.round(m / 60)} hr ago`;
 }
 
+function greeting() {
+  const h = new Date().getHours();
+  if (h < 5) return 'Up late';
+  if (h < 12) return 'Good morning';
+  if (h < 17) return 'Good afternoon';
+  return 'Good evening';
+}
+
 function homeScreen() {
   const p = state.profile;
   const fresh = state.lobbies.filter((l) => Date.now() - (l.createdAt || 0) < LOBBY_MAX_AGE && (l.online ?? 1) > 0);
+  const ready = GAMES.filter((g) => g.ready);
+  const soon = GAMES.filter((g) => !g.ready);
   return `${topbar()}
-  <div class="grid-2">
-    <section class="card stack pop">
-      <div class="row" style="flex-wrap:nowrap">
-        ${raccoon.replace('class="hero-raccoon"', 'class="hero-raccoon" style="width:84px"')}
-        <div><h1>Hi ${esc(p.name)}!</h1><p class="muted">Start a table or join the family.</p></div>
+  <div class="home">
+    <section class="card hero pop">
+      <div class="hero-deco" aria-hidden="true">${heroDeco}</div>
+      <div class="hero-text">
+        <p class="eyebrow">${greeting()}, ${esc(p.name)}</p>
+        <h1 class="hero-title">Pull up a chair.<br><span>Game night's on.</span></h1>
+        <p class="muted">Start a table and send the link, or hop into one the family already opened.</p>
+        <div class="hero-actions">
+          <a class="btn primary big" href="#/new">${icons.plus} Start a table</a>
+          <a class="btn sun big" href="#/join">${icons.key} Join with a code</a>
+        </div>
+        <div class="parade" aria-hidden="true">${COLORS.map((c) => token(c.id, 30)).join('')}</div>
       </div>
-      <a class="btn primary block" href="#/new">Start a table</a>
-      <a class="btn block" href="#/join">Join with a code</a>
+      <div class="hero-mascot">${raccoon}</div>
     </section>
-    <section class="card stack pop">
-      <h2>Tables open now</h2>
-      ${fresh.length ? `<div class="tables">${fresh.map((l) => `
-        <div class="table-row">
-          <div class="grow">
-            <div style="font-weight:800">${esc(l.name)}</div>
-            <div class="small muted">${esc(gameById(l.game)?.name || l.game)} · ${l.count || 1} ${l.count === 1 ? 'player' : 'players'} · ${l.status === 'lobby' ? 'waiting to start' : 'playing'} · ${timeAgo(l.createdAt)}</div>
-          </div>
-          <span class="badge ${esc(l.deck)}">${esc(levelById(l.deck).name)}</span>
-          <a class="btn small go" href="#/r/${esc(l.code)}">Join</a>
-        </div>`).join('')}</div>`
-        : '<p class="muted">No tables right now. Start one and send the link to the family.</p>'}
+
+    <section class="card tables-card pop">
+      <div class="section-head">
+        <h2>Tables open now</h2>
+        ${fresh.length ? `<span class="live-pill"><span class="pulse"></span>${fresh.length} open</span>` : ''}
+      </div>
+      ${fresh.length ? `<div class="tables">${fresh.map((l) => {
+        const g = gameById(l.game);
+        return `<a class="table-row" href="#/r/${esc(l.code)}" style="--tint:${g?.tint || 'var(--cream-2)'}">
+          <span class="table-art">${gameArt[g?.art] || ''}</span>
+          <span class="grow">
+            <span class="table-name">${esc(l.name)}</span>
+            <span class="small muted table-meta">${esc(g?.name || l.game)} · ${l.status === 'lobby' ? 'waiting to start' : 'playing now'} · ${timeAgo(l.createdAt)}</span>
+            <span class="table-tags"><span class="badge ${esc(l.deck)}">${esc(levelById(l.deck).name)}</span><span class="badge seats-badge">${icons.people} ${l.count || 1}</span></span>
+          </span>
+          <span class="btn small go join-btn">Join</span>
+        </a>`;
+      }).join('')}</div>`
+        : `<div class="empty">${emptyTable}<p><strong>No tables yet.</strong><br><span class="muted">Start one and the family will see it here.</span></p></div>`}
+      <p class="tip">${icons.chat} Tip: drop a table's link in the family group chat and everyone can jump straight in.</p>
     </section>
-  </div>
-  <section class="card stack" style="margin-top:18px">
-    <h2>Games</h2>
-    <div class="shelf">${GAMES.map((g) => gameTile(g, g.ready ? (g.external ? `href="${g.external}" target="_blank" rel="noopener"` : `href="#/new" data-action="choose-new-game" data-game="${g.id}"`) : '')).join('')}</div>
-  </section>`;
+
+    <section class="games-wrap">
+      <div class="section-head on-sky"><h2>Games</h2></div>
+      <div class="shelf featured">${ready.map((g) => gameTile(g, g.external ? `href="${g.external}" target="_blank" rel="noopener"` : `href="#/new" data-action="choose-new-game" data-game="${g.id}"`)).join('')}</div>
+      <div class="section-head on-sky soon-head"><h3>Coming soon</h3><span class="small">Being built in the workshop</span></div>
+      <div class="soon-row">${soon.map((g) => `
+        <div class="soon-tile" style="--tint:${g.tint}">
+          <span class="soon-art">${gameArt[g.art] || ''}</span>
+          <span><strong>${esc(g.name)}</strong><span class="small muted">${esc(g.blurb)}</span></span>
+        </div>`).join('')}</div>
+    </section>
+  </div>`;
 }
+
+const icons = {
+  plus: '<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/></svg>',
+  key: '<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><circle cx="8" cy="12" r="4"/><path d="M12 12h9M18 12v3M21 12v2"/></svg>',
+  people: '<svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><circle cx="9" cy="8" r="4"/><path d="M1.5 21c0-4.4 3.4-7.5 7.5-7.5s7.5 3.1 7.5 7.5z"/><circle cx="17.5" cy="9" r="3"/><path d="M15.8 14.2c3.7-.5 6.7 2.3 6.7 6.8h-4.6c0-2.6-.8-5-2.1-6.8z"/></svg>',
+  chat: '<svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-9l-5 4v-4H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z" fill="#f4cf3a" stroke="#1f2a4d" stroke-width="2" stroke-linejoin="round"/><circle cx="8" cy="10.5" r="1.3" fill="#1f2a4d"/><circle cx="12" cy="10.5" r="1.3" fill="#1f2a4d"/><circle cx="16" cy="10.5" r="1.3" fill="#1f2a4d"/></svg>',
+  play: '<svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M7 4.5v15l12-7.5z"/></svg>',
+};
+
+// Floating dice, stars and a meeple behind the welcome card.
+const heroDeco = `<svg viewBox="200 0 200 130" preserveAspectRatio="xMaxYMin meet">
+  <g class="float f1"><rect x="300" y="26" width="46" height="46" rx="10" fill="#fff" stroke="#1f2a4d" stroke-width="3" transform="rotate(14 323 49)"/><g fill="#c93a60" transform="rotate(14 323 49)"><circle cx="312" cy="38" r="4"/><circle cx="323" cy="49" r="4"/><circle cx="334" cy="60" r="4"/></g></g>
+  <g class="float f2"><path d="M370 96l5 10 11 1.6-8 7.6 2 11-10-5.4-10 5.4 2-11-8-7.6 11-1.6z" fill="#f4cf3a" stroke="#1f2a4d" stroke-width="3" stroke-linejoin="round"/></g>
+  <g class="float f3"><circle cx="262" cy="34" r="7" fill="#159a92" stroke="#1f2a4d" stroke-width="2.5"/></g>
+  
+  <g class="float f2"><path d="M385 80l3 7 7 3-7 3-3 7-3-7-7-3 7-3z" fill="#fff"/></g>
+</svg>`;
+
+const emptyTable = `<svg class="empty-art" viewBox="0 0 160 90" aria-hidden="true">
+  <ellipse cx="80" cy="56" rx="58" ry="20" fill="#e8b77a" stroke="#1f2a4d" stroke-width="3"/>
+  <path d="M40 72v12M120 72v12" stroke="#1f2a4d" stroke-width="4" stroke-linecap="round"/>
+  <rect x="62" y="40" width="20" height="20" rx="5" fill="#fff" stroke="#1f2a4d" stroke-width="2.5" transform="rotate(-12 72 50)"/>
+  <circle cx="68" cy="46" r="2" fill="#c93a60"/><circle cx="76" cy="54" r="2" fill="#c93a60"/>
+  <path d="M96 38a5 5 0 0 1 3 8.5l4 11.5h-14l4-11.5a5 5 0 0 1 3-8.5z" fill="#f4cf3a" stroke="#1f2a4d" stroke-width="2.5" stroke-linejoin="round"/>
+  <path d="M8 30l3 6 6 1-4.5 4.5 1 6-5.5-3-5.5 3 1-6L0 37l6-1z" fill="#fff" opacity=".9"/>
+  <path d="M148 18l2 4 4 1-3 3 .7 4-3.7-2-3.7 2 .7-4-3-3 4-1z" fill="#fff" opacity=".9"/>
+</svg>`;
 
 function gameTile(g, attrs, pressed) {
   const tag = g.ready ? 'a' : 'div';
-  return `<${tag} class="game ${g.ready ? '' : 'soon'}" ${attrs} ${pressed !== undefined ? `aria-pressed="${pressed}" role="button" tabindex="0"` : ''}>
-    <div class="game-art">${gameArt[g.art] || ''}</div>
-    <h3>${esc(g.name)}</h3>
-    <p class="small muted">${esc(g.blurb)}</p>
-    <p class="small" style="font-weight:800">${esc(g.meta)}${g.external ? ' · opens in Claude' : ''}</p>
+  return `<${tag} class="game ${g.ready ? '' : 'soon'}" style="--tint:${g.tint || 'var(--cream-2)'};--accent:${g.accent || 'var(--pink)'}" ${attrs} ${pressed !== undefined ? `aria-pressed="${pressed}" role="button" tabindex="0"` : ''}>
+    <div class="game-art">${gameArt[g.art] || ''}${g.external ? '<span class="sticker">In Claude</span>' : ''}</div>
+    <div class="game-body">
+      <h3>${esc(g.name)}</h3>
+      <p class="small muted">${esc(g.blurb)}</p>
+      <p class="game-meta"><span>${esc(g.meta)}</span>${pressed === undefined && g.ready ? `<span class="play-chip">${icons.play} Play</span>` : ''}</p>
+    </div>
   </${tag}>`;
 }
 

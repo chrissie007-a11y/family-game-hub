@@ -51,15 +51,15 @@ export const GAMES = [
   {
     id: 'whosaid', name: 'Who Said That?', ready: true,
     blurb: 'Everyone answers a question in secret. Guess who wrote each answer.',
-    meta: '3 to 12 players · 10 min', art: 'speech',
+    meta: '3 to 12 players · 10 min', art: 'speech', tint: '#ffd9e3', accent: '#c93a60',
   },
   {
     id: 'cozy', name: 'Cozy Isles', ready: true, external: 'https://claude.ai/artifact/U7jLXig2hjdvCECdr7tuiG',
     blurb: 'Build roads and towns on a cute island. Plays in Claude for now.',
-    meta: '2 to 6 players · 60 min', art: 'island',
+    meta: '2 to 6 players · 60 min', art: 'island', tint: '#c9eefb', accent: '#1f7fb0',
   },
-  { id: 'fillblank', name: 'Fill the Blank', ready: false, blurb: 'Play your funniest answer card. A rotating judge picks.', meta: 'Coming soon', art: 'cards' },
-  { id: 'lighthouse', name: 'Lighthouse Night', ready: false, blurb: 'Team up to guide boats home through a storm.', meta: 'Coming soon', art: 'lighthouse' },
-  { id: 'dontsay', name: "Don't Say It", ready: false, blurb: 'Get your team to guess the word without the banned ones.', meta: 'Coming soon', art: 'buzzer' },
+  { id: 'fillblank', name: 'Fill the Blank', ready: false, blurb: 'Play your funniest answer card. A rotating judge picks.', meta: 'Coming soon', art: 'cards', tint: '#ece3ff' },
+  { id: 'lighthouse', name: 'Lighthouse Night', ready: false, blurb: 'Team up to guide boats home through a storm.', meta: 'Coming soon', art: 'lighthouse', tint: '#fff0b8' },
+  { id: 'dontsay', name: "Don't Say It", ready: false, blurb: 'Get your team to guess the word without the banned ones.', meta: 'Coming soon', art: 'buzzer', tint: '#ffe0d6' },
 ];
 export const gameById = (id) => GAMES.find((g) => g.id === id);
