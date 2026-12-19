@@ -9,6 +9,20 @@ own, 3 per game), the judge picks a favorite blind, first to 5/7/10 wins. Host
 picks the card level (Family / Grown-ups / After Dark); family can add their own
 prompt and answer cards. Code: `src/games/fillblank.js`, cards in
 `fillblank-cards.js`. Cozy Isles is linked from the shelf (it still runs in Claude).
+**Customer Bingo** (built Dec 19, 2026): a shift-long bingo card for retail
+coworkers, in a made-up preppy "Dockside" look (navy, red, white). Each player's
+5 by 5 card is dealt from the room seed and their id, marks live in
+`rooms/<code>/done/<uid>` with server times, and every phone works out lines,
+the first Bingo and scores itself (no new database rules). Code:
+`src/games/bingo.js`, squares in `bingo-squares.js` (add new squares at the
+end only), styles in `bingo.css`.
+**The Heist** (built Dec 19, 2026): a quick bluffing game for 2 to 8. Each
+player holds two secret crew cards (Safecracker, Pickpocket, Lookout, Fence,
+Informant) and claims one to make a big move; anyone can call the bluff (the
+loser pays 2). Pocket loot can be stolen, stash loot is safe; first to 8/10/14
+in their stash wins. Code: `src/games/heist.js`; hands in
+`private/<code>/hands/<uid>`, the mover writes `rooms/<code>/hmove`, answers go
+to `rooms/<code>/hresp/<uid>`, and the host's phone checks claims.
 Who Said That? was built first and removed on Dec 18, 2026 (Chrissie didn't
 love it); it is in the git history (commit bc1f223) if ever wanted back.
 
