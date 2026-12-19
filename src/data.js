@@ -59,6 +59,11 @@ export const GAMES = [
     blurb: 'Build roads and towns on a cute island. Plays in Claude for now.',
     meta: '2 to 6 players · 60 min', art: 'island', grad: 'linear-gradient(135deg, #3fd0c2 0%, #12a39a 45%, #0b6f74 100%)',
   },
+  {
+    id: 'bingo', name: 'Customer Bingo', ready: true,
+    blurb: 'A bingo card for a whole shift on the shop floor. Tap a square when a customer does it. First line wins.',
+    meta: '2 to 12 players · one shift', art: 'bingo', grad: 'linear-gradient(135deg, #2a4a82 0%, #14284b 55%, #0c1a33 100%)',
+  },
   { id: 'lighthouse', name: 'Lighthouse Night', ready: false, blurb: 'Team up to guide boats home through a storm.', meta: 'Coming soon', art: 'lighthouse', grad: 'linear-gradient(135deg, #e8a93a, #a4600f)' },
   { id: 'heist', name: 'The Heist', ready: true, blurb: 'Claim a specialist, take the loot, and call out the liars. A quick bluffing game.', meta: '2 to 8 players · 15 min', art: 'vault', grad: 'linear-gradient(135deg, #1f5a5e 0%, #10313a 55%, #081a1f 100%)' },
   { id: 'dontsay', name: "Don't Say It", ready: true, blurb: 'Get your team to guess the word without saying the banned ones. Over 2,000 words.', meta: '4 to 12 players · 20 min', art: 'buzzer', grad: 'linear-gradient(135deg, #ef7a5a, #a8392a)' },
