@@ -434,10 +434,19 @@ export function shown(cards) {
 }
 
 // A model wearing a look. cards: card ids; tone: 0..3; sex: 'w' or 'm'.
-export function model(cards, tone = 1, { label = 'Model wearing the look', sex = 'm', final = false } = {}) {
+// tuck: shoes drawn over the pants (pants tucked into boots) instead of pants over the shoes.
+export function model(cards, tone = 1, { label = 'Model wearing the look', sex = 'm', final = false, tuck = false } = {}) {
   const defs = [SHEEN, skinDef(tone)];
-  const list = shown(cards).sort((a, b) => (LAYER[a.s] || a.g.L || 9) - (LAYER[b.s] || b.g.L || 9));
-  let layers = list.map((c) => garment(c, defs)).join('');
+  const bt = (cards || []).find((i) => CARDS[i]?.s === 'bottom');
+  const sh = (cards || []).find((i) => CARDS[i]?.s === 'shoes');
+  const tucked = tuck && canTuck(bt, sh);
+  const lay = (c) => (tucked && c.s === 'shoes' ? 3.5 : LAYER[c.s] || c.g.L || 9);
+  const list = shown(cards).sort((a, b) => lay(a) - lay(b));
+  // Pants over boots: only the foot shows below the hem, not the shaft beside a slim leg.
+  const over = !tucked && canTuck(bt, sh);
+  const cid = `odck${++uid}`;
+  if (over) defs.push(`<clipPath id="${cid}"><rect x="0" y="388" width="200" height="60"/></clipPath>`);
+  let layers = list.map((c) => (over && c.s === 'shoes' ? `<g clip-path="url(#${cid})">${garment(c, defs)}</g>` : garment(c, defs))).join('');
   if (sex === 'w') layers = warp(layers);
   // Each model has its own skin gradient id so pages with many models stay right.
   const sid = `odskin${++uid}`;
@@ -463,6 +472,11 @@ export const colorsOf = (i) => (CARDS[i] ? CARDS.filter((c) => c.g === CARDS[i].
 export const inHand = (hand, i) => !!CARDS[i] && (hand || []).some((h) => CARDS[h]?.g === CARDS[i].g);
 // A piece's name without its color, like "Polo" or "Knee-high boots".
 export const styleName = (i) => { const n = CARDS[i]?.g.n || ''; return n.charAt(0).toUpperCase() + n.slice(1); };
+
+// Boots and pants: the pair where "tucked in or over" shows on the model.
+const BOOTS = new Set(['chelsea', 'cowboy', 'duck', 'kneeboot', 'hightop', 'combat']);
+const PANTS = new Set(['chinos', 'jeans', 'wide', 'suit', 'joggers', 'track', 'leather', 'leggings', 'cords', 'flare']);
+export const canTuck = (bottom, shoes) => PANTS.has(CARDS[bottom]?.g.id) && BOOTS.has(CARDS[shoes]?.g.id) && !CARDS[bottom]?.dress;
 
 // Cards that fit a women's ('w') or men's ('m') round.
 export const fitsSex = (c, sex) => c.x === 'u' || c.x === sex;
