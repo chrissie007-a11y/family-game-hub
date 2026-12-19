@@ -73,3 +73,25 @@ button.od-look { cursor: pointer; }
 .od-scores .w i { display: block; height: 100%; background: var(--dk-red); }
 .od-scores .pts { font-weight: 700; min-width: 2ch; text-align: right; }
 @media (prefers-reduced-motion: reduce) { .od-track i { transition: none; } }
+
+/* Model views */
+.od-stage { background: linear-gradient(#f3f5fa, #e3e8f2 82%, #d6dde9 82.2%, #e9edf4); border-radius: 14px; padding: 6px 4px 2px; display: flex; justify-content: center; }
+.od-model { width: 100%; max-width: 230px; height: auto; display: block; }
+.od-dress { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: start; }
+@media (min-width: 700px) { .od-dress { grid-template-columns: 260px minmax(0, 1fr); } }
+.od-side { display: flex; flex-direction: column; gap: 6px; }
+.od-pieces { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.od-pieces li { background: var(--dk-soft); border: 1.5px dashed var(--dk-line); border-radius: 10px; padding: 6px 10px; font-size: 13px; font-weight: 600; color: var(--dk-muted); line-height: 1.25; }
+.od-pieces li span { display: block; font-size: 11px; font-weight: 700; text-transform: none; opacity: .8; }
+.od-pieces li.on { background: #fff; border: 1.5px solid var(--dk-navy); color: var(--dk-navy); }
+.od-pieces li.on span { color: var(--dk-red); }
+.od-tones { display: flex; gap: 8px; }
+.od-tones button { width: 32px; height: 32px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1.5px var(--dk-line); cursor: pointer; }
+.od-tones button[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--dk-red); }
+.od-em { font-style: normal; color: var(--dk-red); font-weight: 700; }
+.od-runway { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-top: 14px; }
+.od-runway .od-look { padding: 8px; gap: 6px; }
+.od-runway .od-look h4 { font-size: 19px; }
+.od-runway .od-look ul { font-size: 12px; }
+.od-hand .od-card svg { aspect-ratio: 1; background: #f4f6fa; border-radius: 10px; }
+.od-runway .od-lt { flex-wrap: wrap; gap: 4px; }
