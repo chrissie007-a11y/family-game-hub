@@ -334,8 +334,6 @@ export async function handle(act, el, ctx) {
         const on = od.look[s] != null && CARDS[od.look[s]]?.g === CARDS[i].g;
         od.colors ||= {};
         od.look[s] = on ? null : (od.colors[CARDS[i].g.id] ?? i);
-        // Jump to the next tab that still needs a pick.
-        if (od.look[s] != null) od.tab = needed(od.look).find((x) => od.look[x] == null) || s;
         saveDraft(ctx);
       }
       savePicks(ctx); ctx.render();
@@ -349,6 +347,13 @@ export async function handle(act, el, ctx) {
       od.look[CARDS[i].s] = i;
       (od.colors ||= {})[CARDS[i].g.id] = i;
       saveDraft(ctx); savePicks(ctx); ctx.render();
+      break;
+    }
+    case 'od-next-tab': {
+      const od = myPicks(ctx);
+      od.tab = ORDER[(ORDER.indexOf(od.tab) + 1) % ORDER.length];
+      savePicks(ctx); ctx.render();
+      document.querySelector('.od-tabs')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
       break;
     }
     case 'od-tab': { const od = myPicks(ctx); od.tab = el.dataset.s; savePicks(ctx); ctx.render(); break; }
@@ -500,7 +505,7 @@ function dressScreen(ctx) {
   const tones = `<div class="od-tones" role="group" aria-label="Model skin tone">${TONES.map((t, k) => `<button type="button" data-action="od-tone" data-t="${k}" aria-pressed="${k === od.tone}" style="background:${t}" aria-label="Skin tone ${k + 1}"></button>`).join('')}</div>`;
   return `${header(ctx)}${promptCard(room, `Round ${r.n} · get dressed`)}${clock}
     <div class="od-dress">${stage(wearing, od.tone, 'Your model', sex, false)}<div class="od-side">${pieceList(wearing)}<p class="small muted" style="margin:4px 0">Model</p>${tones}<p class="small muted">Pieces with a <em class="od-em">red</em> style tag fit the vibe.</p></div></div>
-    <h3 class="od-h">${od.restock ? 'Tap up to 2 cards to swap' : 'Your hand'}</h3>${tabs}
+    <div class="od-handhead"><h3 class="od-h">${od.restock ? 'Tap up to 2 cards to swap' : 'Your hand'}</h3><button type="button" class="btn small" data-action="od-next-tab">Next: ${TAB[ORDER[(ORDER.indexOf(od.tab) + 1) % ORDER.length]]} →</button></div>${tabs}
     ${od.tab === 'bottom' && isDress(od.look.top) && !od.restock ? '<p class="small muted" style="margin:0 0 8px">You\'re wearing a dress, so no bottom is needed. Pick one here only if you swap the dress for a top.</p>' : ''}
     ${swatches}
     <div class="od-hand" role="tabpanel" aria-label="${TAB[od.tab]}">${sorted.map((i) => { const on = wornG.has(CARDS[i].g); const c = CARDS[on ? wornAs(i) : (od.colors?.[CARDS[i].g.id] ?? i)]; const cls = od.restock ? (od.marks.includes(i) ? 'marked' : '') : (on ? 'worn' : '');

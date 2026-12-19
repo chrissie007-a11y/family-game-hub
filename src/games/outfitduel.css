@@ -109,3 +109,7 @@ button.od-look { cursor: pointer; }
 .od-sw button { width: 30px; height: 30px; border-radius: 50%; border: 1.5px solid rgba(20, 40, 75, .25); cursor: pointer; padding: 0; }
 .od-sw button[aria-pressed="true"] { outline: 3px solid var(--dk-red); outline-offset: 2px; }
 .od-card .od-ncol { display: block; color: var(--dk-muted); font-size: 11px; }
+.od-handhead { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; }
+.od-handhead .od-h { margin-bottom: 8px; }
+.od-handhead .btn { margin-bottom: 8px; width: auto; flex: none; padding: 8px 14px; }
+.od-handhead .btn { background: var(--dk-navy); color: #fff; border-color: var(--dk-navy); }
