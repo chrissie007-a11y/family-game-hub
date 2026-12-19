@@ -21,7 +21,7 @@ import { token } from '../data.js';
 import { esc, shuffle } from '../ui.js';
 
 export const defaultSettings = { deck: 'family' };
-export const usesDeckLevels = false;
+export const noCardLevel = true; // no words on the cards, so no Family / Grown-ups picker
 
 const playersOf = (room) => Object.entries(room.players || {}).sort((a, b) => (a[1].joinedAt || 0) - (b[1].joinedAt || 0));
 const nameOf = (room, uid) => room.players?.[uid]?.name || 'Someone';
