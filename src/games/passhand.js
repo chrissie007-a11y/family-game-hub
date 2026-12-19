@@ -278,7 +278,7 @@ export async function handle(act, el, ctx) {
       break;
     }
     case 'ph-force':
-      if (confirm('Snag something at random for anyone who hasn\'t chosen, and spin the table now?')) {
+      if (await ctx.confirm('Snag something at random for anyone who hasn\'t chosen, and spin the table now?')) {
         busy.delete(`turn-${room.round.rid}`);
         once(`turn-${room.round.rid}`, () => resolveTurn(ctx, true));
       }
