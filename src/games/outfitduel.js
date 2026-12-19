@@ -4,7 +4,7 @@
 // (5 of each kind, shown on tabs) and has a timer to build a look: one top, bottom,
 // shoes and extra. A dress counts as top and bottom. One restock a round swaps up to 2
 // cards. Then all looks are shown without names and everyone votes for a
-// favorite (not their own). Each look is shown on a drawn model. 2 points a vote, plus 1 for each piece that fits
+// favorite (not their own). Each look is shown on a drawn model. 3 points a vote, plus 1 for every 2 pieces that (secretly) fit
 // the vibe. The last round counts double.
 //
 // Look: the Dockside house brand (navy, red, white, rugby stripes), shared by
@@ -19,7 +19,7 @@
 //   rooms/<code>/done/<uid>        true once locked in (dress) or voted (vote)
 
 import { ref, update, set, get, remove, onValue, off } from 'firebase/database';
-import { CARDS, PROMPTS, SLOTS, TONES, art, model, fitsSex, colorsOf, inHand, styleName } from './outfitduel-cards.js';
+import { CARDS, PROMPTS, SLOTS, TONES, art, model, fitsSex, colorsOf, inHand, styleName, canTuck } from './outfitduel-cards.js';
 import { token } from '../data.js';
 import { esc, shuffle } from '../ui.js';
 import './outfitduel.css';
@@ -107,7 +107,7 @@ export function lobbyPanel(ctx) {
   const chips = (act, list, cur, fmt) => `<div class="row">${list.map((n) => `<button type="button" class="chip" data-action="${act}" data-n="${n}" aria-pressed="${n === cur}" style="padding:6px 16px">${fmt(n)}</button>`).join('')}</div>`;
   return `
     <h2>Outfit Duel</h2>
-    <p class="muted">Each round you get a styling prompt, like a women's look for a college campus tour, and a hand of clothing cards from that wardrobe. Build a look with a top, bottom (or a dress), shoes and one extra before the clock runs out. Then everyone votes for the best look without seeing names. 2 points a vote, plus 1 for each piece that fits the vibe. The last round counts double.</p>
+    <p class="muted">Each round you get a styling prompt, like a women's look for a college campus tour, and a hand of clothing cards from that wardrobe. Build a look with a top, bottom (or a dress), shoes and one extra before the clock runs out. Then everyone votes for the best look without seeing names. Votes count most: 3 points a vote. Each piece secretly fits some styles, and the results show which ones matched the vibe: 1 bonus point for every 2 that fit. The last round counts double.</p>
     ${isHost ? `<div class="stack" style="gap:8px"><strong>Rounds</strong>${chips('od-rounds', [3, 5], rounds, (n) => n)}</div>
       <div class="stack" style="gap:8px"><strong>Time to dress</strong>${chips('od-secs', [60, 90, 120], secs, (n) => (n === 120 ? '2 min' : `${n} sec`))}</div>
       <div class="stack" style="gap:8px"><strong>Looks</strong>${chips('od-looks', ['alt', 'w', 'm'], looks, (n) => LOOKS[n])}</div>`
@@ -239,17 +239,18 @@ async function toVote(ctx) {
     const parts = p?.rid === r.rid ? String(p.text || '').split('.').map(Number) : [];
     const picked = parts.slice(0, 4);
     const tone = TONES[parts[4]] ? parts[4] : (Object.keys(room.players || {}).indexOf(uid) % TONES.length);
+    const tuck = parts[5] === 1;
     const partial = {};
     for (const i of picked) if (inHand(h.cards, i)) partial[CARDS[i].s] = i;
     const cards = keepLook(h.cards || [], partial);
     // Someone who picked nothing at all sits this runway out.
-    if (cards.some((i) => i >= 0)) looks.push({ uid, cards, tone });
+    if (cards.some((i) => i >= 0)) looks.push({ uid, cards, tone, tuck });
   }
   const mixed = shuffle(looks).map((l, k) => ({ ...l, id: `L${k}` }));
   await set(ref(db, `private/${code}/key`), { rid: r.rid, map: Object.fromEntries(mixed.map((l) => [l.id, l.uid])) });
   await update(ref(db, `rooms/${code}`), {
     status: 'vote', done: null,
-    'round/looks': mixed.map(({ id, cards, tone }) => ({ id, cards, tone })),
+    'round/looks': mixed.map(({ id, cards, tone, tuck }) => ({ id, cards, tone, tuck })),
   });
 }
 
@@ -270,7 +271,7 @@ async function toReveal(ctx) {
   const results = (r.looks || []).map((l) => {
     const voters = votesFor[l.id] || [];
     const m = fits(l.cards, vibe);
-    return { id: l.id, uid: key.map[l.id], voters, votes: voters.length, m, total: (voters.length * 2 + m) * mult };
+    return { id: l.id, uid: key.map[l.id], voters, votes: voters.length, m, bonus: Math.floor(m / 2), total: (voters.length * 3 + Math.floor(m / 2)) * mult };
   }).sort((a, b) => b.total - a.total || b.votes - a.votes);
   const scores = { ...(room.scores || {}) };
   for (const x of results) scores[x.uid] = (scores[x.uid] || 0) + x.total;
@@ -280,7 +281,7 @@ async function toReveal(ctx) {
   await update(ref(db, `rooms/${code}`), {
     status: 'reveal', scores,
     'round/results': results,
-    ...(best ? { [`history/${r.n}`]: { prompt: r.prompt, sex: sexOf(room), uid: best.uid, name: bp.name || 'Someone', color: bp.color || 'white', cards: bestLook.cards || [], tone: bestLook.tone ?? 1, total: best.total } } : {}),
+    ...(best ? { [`history/${r.n}`]: { prompt: r.prompt, sex: sexOf(room), uid: best.uid, name: bp.name || 'Someone', color: bp.color || 'white', cards: bestLook.cards || [], tone: bestLook.tone ?? 1, tuck: !!bestLook.tuck, total: best.total } } : {}),
   });
 }
 
@@ -299,7 +300,7 @@ function saveDraft(ctx) {
   const od = ctx.ui.od;
   const h = hand.val;
   if (!h || h.rid !== room.round?.rid || od.locked) return;
-  set(ref(db, `private/${code}/plays/${uid}`), { rid: room.round.rid, text: [...keepLook(h.cards || [], od.look), od.tone ?? 1].join('.') }).catch(() => {});
+  set(ref(db, `private/${code}/plays/${uid}`), { rid: room.round.rid, text: [...keepLook(h.cards || [], od.look), od.tone ?? 1, od.tuck ? 1 : 0].join('.') }).catch(() => {});
 }
 
 async function lockIn(ctx, auto = false) {
@@ -311,7 +312,7 @@ async function lockIn(ctx, auto = false) {
   if (!auto && needed(od.look).some((s) => od.look[s] == null || !inHand(h.cards, od.look[s]))) { ctx.toast('Finish the look first.'); return; }
   od.locked = cards; od.restock = false;
   savePicks(ctx);
-  await set(ref(db, `private/${code}/plays/${uid}`), { rid: room.round.rid, text: [...cards, od.tone ?? 1].join('.') });
+  await set(ref(db, `private/${code}/plays/${uid}`), { rid: room.round.rid, text: [...cards, od.tone ?? 1, od.tuck ? 1 : 0].join('.') });
   await set(ref(db, `rooms/${code}/done/${uid}`), true);
   if (auto) ctx.toast(cards.some((i) => i >= 0) ? 'Time! Your look was locked in as you had it.' : 'Time! You didn\'t pick anything this round.');
 }
@@ -354,6 +355,13 @@ export async function handle(act, el, ctx) {
       od.tab = ORDER[(ORDER.indexOf(od.tab) + 1) % ORDER.length];
       savePicks(ctx); ctx.render();
       document.querySelector('.od-tabs')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      break;
+    }
+    case 'od-tuck': {
+      const od = myPicks(ctx);
+      if (od.locked) return;
+      od.tuck = el.dataset.t === '1';
+      saveDraft(ctx); savePicks(ctx); ctx.render();
       break;
     }
     case 'od-tab': { const od = myPicks(ctx); od.tab = el.dataset.s; savePicks(ctx); ctx.render(); break; }
@@ -439,7 +447,7 @@ function board(cards, labels = true) {
 }
 
 // The model on a small runway, wearing whatever is picked so far.
-const stage = (cards, tone, label, sex, final = true) => `<div class="od-stage">${model(cards, tone, { label, sex, final })}</div>`;
+const stage = (cards, tone, label, sex, final = true, tuck = false) => `<div class="od-stage">${model(cards, tone, { label, sex, final, tuck })}</div>`;
 const names = (cards) => (cards || []).filter((i) => CARDS[i]).map((i) => `<li>${esc(CARDS[i].n)}</li>`).join('');
 
 function pieceList(cards) {
@@ -472,7 +480,7 @@ function dressScreen(ctx) {
 
   if (room.done?.[uid] || od.locked) {
     return `${header(ctx)}${promptCard(room, 'Locked in')}${clock}
-      <div class="od-dress">${stage(od.locked || [], od.tone, 'Your locked-in look', sexOf(room), false)}<div>${pieceList(od.locked || [])}<p class="muted">Looking sharp. Waiting for the others…</p></div></div>
+      <div class="od-dress">${stage(od.locked || [], od.tone, 'Your locked-in look', sexOf(room), false, !!od.tuck)}<div>${pieceList(od.locked || [])}<p class="muted">Looking sharp. Waiting for the others…</p></div></div>
       ${waitingOn(ctx, 'locked in')}${hostBtn}`;
   }
   if (!h || h.rid !== r.rid) {
@@ -502,14 +510,17 @@ function dressScreen(ctx) {
     return v.c2 && v.c2 !== v.c && !v.p ? `linear-gradient(135deg, ${a} 0 55%, ${b} 55% 100%)` : a; };
   const swatches = cur != null && !od.restock ? `<div class="od-colors"><p class="small"><b>${esc(styleName(cur))} color:</b> ${esc(CARDS[cur].v.name)}</p><div class="od-sw" role="group" aria-label="Colors and patterns">${colorsOf(cur).map((c) => `<button type="button" data-action="od-color" data-i="${c.i}" aria-pressed="${c.i === cur}" aria-label="${esc(c.v.name)}" title="${esc(c.v.name)}" style="background:${sw(c.v)}"></button>`).join('')}</div></div>` : '';
   const swapUsed = h.swapped || od.swapAsked;
+  // Pants over the shoes, or tucked into them (shows best with boots).
+  const tuckPick = !isDress(od.look.top) && canTuck(od.look.bottom, od.look.shoes)
+    ? `<div class="od-tuck" role="group" aria-label="Pants and shoes"><button type="button" data-action="od-tuck" data-t="0" aria-pressed="${!od.tuck}">Pants over boots</button><button type="button" data-action="od-tuck" data-t="1" aria-pressed="${!!od.tuck}">Tucked into boots</button></div>` : '';
   const tones = `<div class="od-tones" role="group" aria-label="Model skin tone">${TONES.map((t, k) => `<button type="button" data-action="od-tone" data-t="${k}" aria-pressed="${k === od.tone}" style="background:${t}" aria-label="Skin tone ${k + 1}"></button>`).join('')}</div>`;
   return `${header(ctx)}${promptCard(room, `Round ${r.n} · get dressed`)}${clock}
-    <div class="od-dress">${stage(wearing, od.tone, 'Your model', sex, false)}<div class="od-side">${pieceList(wearing)}<p class="small muted" style="margin:4px 0">Model</p>${tones}<p class="small muted">Pieces with a <em class="od-em">red</em> style tag fit the vibe.</p></div></div>
+    <div class="od-dress">${stage(wearing, od.tone, 'Your model', sex, false, !!od.tuck)}<div class="od-side">${pieceList(wearing)}${tuckPick}<p class="small muted" style="margin:4px 0">Model</p>${tones}<p class="small muted">Which pieces fit the vibe stays secret until the results.</p></div></div>
     <div class="od-handhead"><h3 class="od-h">${od.restock ? 'Tap up to 2 cards to swap' : 'Your hand'}</h3><button type="button" class="btn small" data-action="od-next-tab">Next: ${TAB[ORDER[(ORDER.indexOf(od.tab) + 1) % ORDER.length]]} →</button></div>${tabs}
     ${od.tab === 'bottom' && isDress(od.look.top) && !od.restock ? '<p class="small muted" style="margin:0 0 8px">You\'re wearing a dress, so no bottom is needed. Pick one here only if you swap the dress for a top.</p>' : ''}
     ${swatches}
     <div class="od-hand" role="tabpanel" aria-label="${TAB[od.tab]}">${sorted.map((i) => { const on = wornG.has(CARDS[i].g); const c = CARDS[on ? wornAs(i) : (od.colors?.[CARDS[i].g.id] ?? i)]; const cls = od.restock ? (od.marks.includes(i) ? 'marked' : '') : (on ? 'worn' : '');
-      return `<button type="button" class="od-card ${cls}" data-action="od-card" data-i="${i}" aria-pressed="${od.restock ? od.marks.includes(i) : on}"><span class="sl">${c.dress ? 'Dress' : slotName(c.s)}</span>${art(c, sex)}<span class="nm">${esc(styleName(i))}</span><span class="small od-ncol">${colorsOf(i).length} colors</span><span class="tg">${c.t.map((t) => (vibe.includes(t) ? `<em>${t}</em>` : t)).join(' · ')}</span></button>`; }).join('')}</div>
+      return `<button type="button" class="od-card ${cls}" data-action="od-card" data-i="${i}" aria-pressed="${od.restock ? od.marks.includes(i) : on}"><span class="sl">${c.dress ? 'Dress' : slotName(c.s)}</span>${art(c, sex)}<span class="nm">${esc(styleName(i))}</span><span class="small od-ncol">${colorsOf(i).length} colors</span></button>`; }).join('')}</div>
     <div class="od-actions">${od.restock
       ? `<button class="btn" data-action="od-restock-cancel">Cancel</button><button class="btn od-navy" data-action="od-restock-go" ${od.marks.length ? '' : 'disabled'}>Swap ${od.marks.length || ''} card${od.marks.length === 1 ? '' : 's'}</button>`
       : `<button class="btn" data-action="od-restock" ${swapUsed ? 'disabled' : ''}>${h.swapped ? 'Swap used' : od.swapAsked ? 'Swapping…' : 'Swap 2 cards'}</button><button class="btn od-red" data-action="od-lock" ${full ? '' : 'disabled'}>${full ? 'Lock in my look' : `Fill ${missing} more`}</button>`}</div>
@@ -528,7 +539,7 @@ function voteScreen(ctx) {
     <div class="od-runway">${looks.map((l, k) => { const mine = mineKey && l.cards.join('.') === mineKey; const picked = od.vote === l.id;
       return `<button type="button" class="od-look ${mine ? 'mine' : ''} ${picked ? 'picked' : ''}" data-action="od-vote" data-look="${l.id}" ${mine || voted ? 'disabled' : ''}>
         <div class="od-lt"><h4>Look ${LETTERS[k]}</h4>${mine ? '<span class="small">Yours</span>' : picked ? '<span class="od-tag">Your vote</span>' : ''}</div>
-        ${stage(l.cards, l.tone, `Look ${LETTERS[k]}`, sexOf(room))}<ul>${names(l.cards)}${l.cards.filter((i) => i >= 0).length < needed({ top: l.cards[0] }).length ? '<li class="od-short">Ran out of time</li>' : ''}</ul></button>`; }).join('')}</div>
+        ${stage(l.cards, l.tone, `Look ${LETTERS[k]}`, sexOf(room), true, !!l.tuck)}<ul>${names(l.cards)}${l.cards.filter((i) => i >= 0).length < needed({ top: l.cards[0] }).length ? '<li class="od-short">Ran out of time</li>' : ''}</ul></button>`; }).join('')}</div>
     ${!voted && canVote ? `<div class="od-actions"><button class="btn od-red" data-action="od-vote-go" ${od.vote ? '' : 'disabled'}>${od.vote ? 'Lock in my vote' : 'Tap a look to vote'}</button></div>` : ''}
     ${waitingOn(ctx, 'voted')}
     ${ctx.isHost ? '<div class="row" style="justify-content:center"><button class="btn small" data-action="od-force-reveal">Show results now</button></div>' : ''}`;
@@ -550,8 +561,8 @@ function revealScreen(ctx) {
   return `${header(ctx)}${promptCard(room, `Round ${r.n} results`)}
     <div class="od-runway">${res.map((x) => { const p = room.players?.[x.uid] || { name: 'Someone', color: 'white' }; const l = look(x.id);
       return `<div class="od-look"><div class="od-lt"><h4>${token(p.color, 22)} ${esc(p.name)}</h4>${x.total === top && top > 0 ? '<span class="od-tag">Best dressed</span>' : ''}</div>
-        ${stage(l.cards, l.tone, `${p.name}'s look`, sexOf(room))}
-        <ul><li>${x.votes} vote${x.votes === 1 ? '' : 's'}${x.voters?.length ? ` from ${x.voters.map((u) => esc(nameOf(room, u))).join(', ')}` : ''}</li><li>${x.m} of 4 fit the vibe (${vibe.join(', ')})</li></ul>
+        ${stage(l.cards, l.tone, `${p.name}'s look`, sexOf(room), true, !!l.tuck)}
+        <ul><li>${x.votes} vote${x.votes === 1 ? '' : 's'}${x.voters?.length ? ` from ${x.voters.map((u) => esc(nameOf(room, u))).join(', ')}` : ''}</li><li>${x.m} of 4 fit the vibe (${vibe.join(', ')}), +${x.bonus ?? Math.floor(x.m / 2)} bonus</li></ul><ul class="od-fitlist">${l.cards.filter((i) => CARDS[i]).map((i) => { const ok = CARDS[i].t.some((t) => vibe.includes(t)); return `<li class="${ok ? 'ok' : ''}">${ok ? '✓' : '·'} ${esc(CARDS[i].n)} <span>${CARDS[i].t.join(', ')}</span></li>`; }).join('')}</ul>
         <p class="od-pts">+${x.total} points</p></div>`; }).join('')}</div>
     <h3 class="od-h">Standings</h3>${scoreboard(room)}
     ${ctx.isHost ? `<div class="od-actions"><button class="btn od-red" data-action="od-next">${r.last ? 'See final standings' : 'Next round'}</button></div>`
@@ -567,7 +578,7 @@ function overScreen(ctx) {
   return `${header(ctx, 'Game over')}
     <section class="od-prompt"><p class="od-lab">Best dressed on the floor</p><h2>${winners.map((w) => esc(w.p.name)).join(' and ')} ${winners.length > 1 ? 'win' : 'wins'} with ${top} points</h2></section>
     <h3 class="od-h">Final standings</h3>${scoreboard(room)}
-    ${hist.length ? `<h3 class="od-h">Winning looks</h3><div class="od-runway">${hist.map((h) => `<div class="od-look"><div class="od-lt"><h4>${token(h.color, 22)} ${esc(h.name)}</h4><span class="small">+${h.total}</span></div><p class="small muted" style="margin:0">${h.sex === 'w' ? "Women's" : "Men's"} look · ${esc(PROMPTS[h.prompt]?.[0] || '')}</p>${stage(h.cards, h.tone ?? 1, `${h.name}'s winning look`, h.sex === 'w' ? 'w' : 'm')}</div>`).join('')}</div>` : ''}
+    ${hist.length ? `<h3 class="od-h">Winning looks</h3><div class="od-runway">${hist.map((h) => `<div class="od-look"><div class="od-lt"><h4>${token(h.color, 22)} ${esc(h.name)}</h4><span class="small">+${h.total}</span></div><p class="small muted" style="margin:0">${h.sex === 'w' ? "Women's" : "Men's"} look · ${esc(PROMPTS[h.prompt]?.[0] || '')}</p>${stage(h.cards, h.tone ?? 1, `${h.name}'s winning look`, h.sex === 'w' ? 'w' : 'm', true, !!h.tuck)}</div>`).join('')}</div>` : ''}
     ${ctx.isHost ? '<div class="od-actions"><button class="btn od-red" data-action="od-again">Play again</button></div>' : `<p class="banner center" style="margin-top:14px">${esc(nameOf(room, room.host))} can start another game.</p>`}
     <p class="center"><a class="linkish" href="#/">Back to the hub</a></p>`;
 }

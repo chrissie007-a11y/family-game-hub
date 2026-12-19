@@ -113,3 +113,10 @@ button.od-look { cursor: pointer; }
 .od-handhead .od-h { margin-bottom: 8px; }
 .od-handhead .btn { margin-bottom: 8px; width: auto; flex: none; padding: 8px 14px; }
 .od-handhead .btn { background: var(--dk-navy); color: #fff; border-color: var(--dk-navy); }
+.od-tuck { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin: 2px 0 4px; }
+.od-tuck button { font: inherit; font-size: 12px; font-weight: 700; color: var(--dk-navy); background: #fff; border: 1.5px solid var(--dk-line); border-radius: 10px; padding: 6px 4px; min-height: 40px; cursor: pointer; line-height: 1.15; }
+.od-tuck button[aria-pressed="true"] { background: var(--dk-navy); border-color: var(--dk-navy); color: #fff; }
+.od-fitlist { list-style: none; padding: 0; margin: 6px 0 0; font-size: 12px; }
+.od-fitlist li { color: var(--dk-muted); }
+.od-fitlist li.ok { color: var(--dk-navy); font-weight: 700; }
+.od-fitlist li span { font-weight: 400; opacity: .8; }
