@@ -452,9 +452,10 @@ function body(tone, ghost, sex) {
   const sk = ghost ? '#e3e7ee' : TONES[tone] || TONES[1];
   const ln = ghost ? '#cfd5df' : shade(sk, -0.28);
   const fill = ghost ? sk : 'url(#odskin)';
-  const torso = sym([['M', 100, 60], ['L', 92, 60], ['L', 92, 74], ['Q', 78, 76, 68, 83], ['Q', 66, 98, 67, 114], ['Q', 66, 150, 76, 172], ['Q', 68, 190, 68, 208], ['Q', 72, 260, 78, 300], ['Q', 82, 350, 84, 392], ['L', 85, 410], ['L', 96, 410], ['L', 95, 392], ['Q', 97, 340, 97, 300], ['Q', 98, 260, 100, 232]]);
+  const torso = sym([['M', 100, 50], ['L', 92.5, 50], ['L', 92.5, 60], ['Q', 92, 71, 85, 75.5], ['Q', 75, 77.5, 68, 83], ['Q', 66, 98, 67, 114], ['Q', 66, 150, 76, 172], ['Q', 68, 190, 68, 208], ['Q', 72, 260, 78, 300], ['Q', 82, 350, 84, 392], ['L', 85, 410], ['L', 96, 410], ['L', 95, 392], ['Q', 97, 340, 97, 300], ['Q', 98, 260, 100, 232]]);
   const arm = both('M68 83 Q58 86 55 110 Q50 135 48 160 Q45 194 43 226 L54 228 Q56 196 59 162 Q62 140 66 116 Z');
   const hands = both('M43 224 Q40 238 46 246 Q53 245 54 236 L54 226 Z');
+  const fingers = both('M45 238 Q47 243 50 244 M51 236 L52 242');
   const feet = both('M83 404 Q83 398 89 398 Q95 398 96 404 L97 414 Q89 418 81 414 Z');
   const p = (d) => `<path d="${d}" fill="${fill}" stroke="${ln}" stroke-width="1" stroke-linejoin="round"/>`;
   const hc = HAIR[tone] || HAIR[1];
@@ -463,18 +464,31 @@ function body(tone, ghost, sex) {
   let front = '';
   if (!ghost && w) {
     back = `<path d="M82 40 Q78 10 100 10 Q122 10 118 40 Q121 66 119 90 Q110 96 100 94 Q90 96 81 90 Q79 66 82 40 Z" fill="${hc}"/>`;
-    front = `<path d="M84 40 Q82 14 100 13 Q118 14 116 40 Q113 24 101 22 Q92 30 86 32 Q85 36 84 40 Z" fill="${hc}"/>` + det('M92 20 Q88 40 86 60 M108 18 Q113 36 114 58', shade(hc, 0.25), 1, 0.5);
+    front = `<path d="M84 40 Q82 14 100 13 Q118 14 116 40 Q113 24 101 22 Q92 30 86 32 Q85 36 84 40 Z" fill="${hc}"/>` + det('M97 15.5 Q90 19 86.5 29 M107 15.5 Q113 19 115.5 29 M83.2 44 Q82.4 54 83.4 64 M116.8 44 Q117.6 54 116.6 64 M84 66 Q83 78 85 88 M116 66 Q118 78 115 90', shade(hc, 0.3), 0.9, 0.5);
   } else if (!ghost) {
-    front = `<path d="M84 37 Q82 15 100 14 Q118 15 116 37 Q115 27 108 24 Q100 27 92 24 Q86 27 84 37 Z" fill="${hc}"/>` + det('M90 20 Q96 18 104 19 M94 23 Q102 21 110 23', shade(hc, 0.3), 1, 0.5);
+    front = `<path d="M83.6 38 Q80.6 22 88 15.5 Q96 9.5 106 11 Q117.5 13 117.6 26 Q118 32 116.4 38 Q115.6 30 112.6 25.6 Q105 27.6 96 25 Q90.5 24 88.2 27.6 Q85.4 31.5 83.6 38 Z" fill="${hc}"/>` + det('M89 18.5 Q97 13 108 14.5 M91 22 Q100 17.5 113 20.5 M95 24.5 Q103 21.5 112.5 24', shade(hc, 0.35), 0.9, 0.55);
   }
   const face = ghost ? '' : `<ellipse cx="84.2" cy="40" rx="2.3" ry="4.6" fill="${fill}" stroke="${ln}" stroke-width=".8"/><ellipse cx="115.8" cy="40" rx="2.3" ry="4.6" fill="${fill}" stroke="${ln}" stroke-width=".8"/>`;
   const head = `<ellipse cx="100" cy="38" rx="${((w ? 14.8 : 15.5) * HEAD).toFixed(1)}" ry="${((w ? 19.4 : 20) * HEAD).toFixed(1)}" fill="${fill}" stroke="${ln}" stroke-width="1"/>`;
-  const shadow = ghost ? '' : det('M92 66 Q100 73 108 66', '#000', 2, 0.12) + det('M86 82 Q93 86 98 84 M102 84 Q107 86 114 82', ln, 1, 0.35) + det(both('M82 296 Q86 300 90 296'), ln, 1, 0.3);
-  const svg = back + p(arm) + p(hands) + p(torso) + p(feet) + face + head + front + shadow;
+  const shadow = ghost ? '' : det('M92 66 Q100 73 108 66', '#000', 2, 0.12) + det('M86 82 Q93 86 98 84 M102 84 Q107 86 114 82', ln, 1, 0.35) + det(both('M82 296 Q86 300 90 296'), ln, 1, 0.3) + det(fingers, ln, 0.7, 0.45) + det(both('M54 160 Q57 158 60 160'), ln, 0.8, 0.25);
+  // Face: brows, almond eyes, nose shading and lips, kept soft so it reads at phone size.
+  const eye = 'M90.4 37.2 Q93.4 34.6 96.6 36.9 Q93.6 38.9 90.4 37.2 Z';
+  const lip = w ? '#b4645f' : shade(sk, -0.22);
+  const feat = ghost ? '' : (w ? both('M89.5 43.5 L89.5 43.5').replace(/M([\d.]+) ([\d.]+) L[\d.]+ [\d.]+/g, (_, x, y) => `<ellipse cx="${x}" cy="${y}" rx="3.6" ry="2.2" fill="#d9706a" opacity=".16"/>`) : '')
+    + det('M88 49 Q91 56 100 58.5 Q109 56 112 49', shade(sk, -0.3), 1.6, 0.18)
+    + `<path d="${both(eye)}" fill="#fbf8f4" stroke="${shade(sk, -0.45)}" stroke-width=".6"/>`
+    + [93.6, 106.4].map((x) => `<circle cx="${x}" cy="36.9" r="1.35" fill="#3a2a20"/><circle cx="${x + 0.4}" cy="36.5" r=".4" fill="#fff"/>`).join('')
+    + det(both('M90.2 37 Q93.4 34.2 96.8 36.6'), '#2a1d16', w ? 1.1 : 0.8, 0.85)
+    + det(both(w ? 'M89.6 32.6 Q93 30.4 97 31.8' : 'M89.2 32.8 Q93 30.8 97.2 32.2'), hc, w ? 1.1 : 1.8, 0.95)
+    + det('M98.8 38.5 Q98 43.6 97.2 45.4 Q99 46.9 101.2 46.4', shade(sk, -0.35), 0.9, 0.55)
+    + `<path d="M95.3 50.4 Q97.8 48.9 100 49.7 Q102.2 48.9 104.7 50.4 Q100 51.3 95.3 50.4 Z" fill="${shade(lip, -0.1)}"/>`
+    + `<path d="M95.6 50.6 Q100 54.4 104.4 50.6 Q100 51.5 95.6 50.6 Z" fill="${lip}" opacity="${w ? 1 : 0.8}"/>`
+    + det(both('M88 77.5 Q81 76.6 75 79.5'), shade(sk, -0.3), 0.9, 0.35);
+  const svg = back + p(arm) + p(hands) + p(torso) + p(feet) + face + head + feat + front + shadow;
   return shape(svg, sex);
 }
 
-const skinDef = (tone) => { const sk = TONES[tone] || TONES[1]; return `<linearGradient id="odskin" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${shade(sk, -0.12)}"/><stop offset=".35" stop-color="${shade(sk, 0.06)}"/><stop offset=".65" stop-color="${sk}"/><stop offset="1" stop-color="${shade(sk, -0.14)}"/></linearGradient>`; };
+const skinDef = (tone) => { const sk = TONES[tone] || TONES[1]; return `<radialGradient id="odcheek" cx=".5" cy=".55" r=".5"><stop offset=".55" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".12"/></radialGradient><linearGradient id="odskin" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${shade(sk, -0.12)}"/><stop offset=".35" stop-color="${shade(sk, 0.06)}"/><stop offset=".65" stop-color="${sk}"/><stop offset="1" stop-color="${shade(sk, -0.14)}"/></linearGradient>`; };
 
 // The pieces of a look that show: a dress replaces the bottom.
 export function shown(cards) {
