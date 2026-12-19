@@ -1,7 +1,7 @@
 import './style.css';
 import {
   ref, onValue, update, set, remove, onDisconnect, serverTimestamp, push,
-  query, orderByChild, limitToLast, off, get,
+  query, orderByChild, limitToLast, off, get, child,
 } from 'firebase/database';
 import { db, auth, signIn, signInWithGoogle, signOutToGuest, usingEmulator } from './firebase.js';
 import { COLORS, colorById, token, DECK_LEVELS, levelById, GAMES, gameById, CATEGORIES, gameCats } from './data.js';
@@ -184,11 +184,16 @@ function cleanUpMyOldTables(list) {
     if (cleanedUp.has(l.code) || l.code === state.roomCode) continue;
     const gone = !GAME_MODULES[l.game];
     const stale = Date.now() - (l.createdAt || 0) > LOBBY_MAX_AGE * 3;
-    if (!gone && !stale) continue;
     cleanedUp.add(l.code);
-    get(ref(db, `rooms/${l.code}/host`)).then((snap) => {
+    get(ref(db, `rooms/${l.code}/host`)).then(async (snap) => {
       if (snap.val() !== state.uid) return;
-      return update(ref(db), { [`lobbies/${l.code}`]: null }).then(() => remove(ref(db, `rooms/${l.code}`)));
+      if (gone || stale) {
+        await update(ref(db), { [`lobbies/${l.code}`]: null });
+        return remove(ref(db, `rooms/${l.code}`));
+      }
+      // A game I hosted that already ended, but is still listed: unlist it.
+      const status = (await get(ref(db, `rooms/${l.code}/status`))).val();
+      if (status === 'over') return remove(ref(db, `lobbies/${l.code}`));
     }).catch(() => {});
   }
 }
@@ -197,7 +202,7 @@ function cleanUpMyOldTables(list) {
 function watchPresence() {
   onValue(ref(db, '.info/connected'), (snap) => {
     state.connected = !!snap.val();
-    if (state.connected) markOnline();
+    if (state.connected) { lastListing = ''; markOnline(); }
     render();
   });
 }
@@ -261,16 +266,22 @@ function syncLobbyListing() {
     status: room.status === 'lobby' ? 'lobby' : 'playing',
     deck: room.settings?.deck || 'family',
   };
-  if (room.settings?.private) {
-    if (lastListing === 'private') return;
-    lastListing = 'private';
+  // Private tables and finished games don't belong in Open tables.
+  if (room.settings?.private || room.status === 'over') {
+    if (lastListing === `hidden:${state.roomCode}`) return;
+    lastListing = `hidden:${state.roomCode}`;
+    onDisconnect(ref(db, `lobbies/${state.roomCode}/online`)).cancel().catch(() => {});
     remove(ref(db, `lobbies/${state.roomCode}`)).catch((e) => console.warn('listing', e));
     return;
   }
   const key = JSON.stringify(listing);
   if (key === lastListing) return;
   lastListing = key;
-  set(ref(db, `lobbies/${state.roomCode}`), listing).catch((e) => console.warn('listing', e));
+  const lr = ref(db, `lobbies/${state.roomCode}`);
+  set(lr, listing).catch((e) => console.warn('listing', e));
+  // If the host's page closes and nobody takes over, hide the table instead of
+  // leaving it listed as "playing now" with players who are long gone.
+  onDisconnect(child(lr, 'online')).set(0).catch(() => {});
 }
 
 /* ---------- Actions ---------- */
