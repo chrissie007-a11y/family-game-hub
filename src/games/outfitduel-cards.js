@@ -250,8 +250,10 @@ const EXTRAS = [
     // Draped like the real thing: the sweater's body rests on the back of the
     // shoulders (only its rolled edge shows), the sleeves come forward over the
     // collarbones and tie in a loose knot, and the ribbed cuffs hang below it.
-    d: (f) => f.fab('M61 104 Q60 86 72 79 Q86 72 100 73 Q114 72 128 79 Q140 86 139 104 Q134 100 129 99 Q124 87 112 83 Q100 80 88 83 Q76 87 71 99 Q66 100 61 104 Z')
-      + det('M64 98 Q66 86 76 81 M136 98 Q134 86 124 81 M80 79 Q100 74 120 79', f.dark, 1, 0.35)
+    // The back of the sweater sits on the shoulders and passes BEHIND the neck,
+    // so from the front only the two sides of its rolled edge show.
+    d: (f) => f.fab(both('M61 104 Q60 86 72 79 Q83 72 92 69 L92 79 Q78 84 71 99 Q66 100 61 104 Z'))
+      + det(both('M64 98 Q66 86 76 81 Q84 76 92 74'), f.dark, 1, 0.35)
       + f.fab('M70 93 Q74 85 86 84 Q92 99 106 113 L96 125 Q78 111 70 93 Z')
       + det('M78 95 Q86 106 95 113 M83 90 Q86 97 90 101', f.dark, 1, 0.3)
       + f.fab('M130 93 Q126 85 114 84 Q108 99 94 113 L104 125 Q122 111 130 93 Z')
@@ -379,7 +381,8 @@ function garment(card, defs) {
     fill: (d, col) => `<path d="${d}" fill="${col}" stroke="${line}" stroke-width="1" stroke-linejoin="round"/>`,
     fab: (d) => `<path d="${d}" fill="${v.c}"/>${pid ? `<path d="${d}" fill="url(#${pid})"/>` : ''}<path d="${d}" fill="url(#odvol)"/><path d="${d}" fill="url(#odsheen)"/><path d="${d}" fill="none" stroke="${line}" stroke-width="1.1" stroke-linejoin="round"/>`,
   };
-  return card.g.d(f);
+  const svg = card.g.d(f);
+  return card.s === 'bottom' || WAISTED.has(card.g.id) ? mapSvg(svg, (x) => x, rise) : svg;
 }
 
 /* ---------- Women's figure ---------- */
@@ -398,26 +401,47 @@ function wpt(x, y) {
   const k = Math.abs(dx) > 34.5 && y > 78 && y < 298 ? 0.9 : kAt(y);
   return +(100 + dx * k).toFixed(1);
 }
+// Men's figure: a little broader through the shoulders and chest, slightly
+// narrower through the hips, so the build reads as a man's and not a column.
+const MT = [[0, 1], [66, 1], [82, 1.07], [124, 1.05], [172, 1.0], [214, 0.97], [440, 0.98]];
+function mpt(x, y) {
+  const dx = x - 100;
+  if (Math.abs(dx) > 34.5 && y > 78 && y < 298) return +(x + Math.sign(dx) * 2.4).toFixed(1);
+  let k = 1;
+  for (let i = 1; i < MT.length; i++) if (y <= MT[i][0]) { const [y0, k0] = MT[i - 1]; const [y1, k1] = MT[i]; k = k0 + ((k1 - k0) * (y - y0)) / (y1 - y0); break; }
+  return +(100 + dx * k).toFixed(1);
+}
 // Proportions for both figures: everything is drawn on one grid, then the
 // torso is shortened a little and the legs lengthened (closer to a real
 // fashion figure), and for women the x is narrowed or widened by height.
 const YMAP = [[0, 0], [64, 64], [236, 224], [440, 440]];
+// The head was small for the body (about 1 in 10); it is scaled up around the
+// chin so the figure is about 8 heads tall, like a real adult.
+const HEAD = 1.15;
+const hx = (x, y) => (y >= 72 ? x : 100 + (x - 100) * (y <= 60 ? HEAD : HEAD + ((1 - HEAD) * (y - 60)) / 12));
 export function Y(y) {
+  if (y < 60) return +(60 - (60 - y) * HEAD).toFixed(1);
   for (let i = 1; i < YMAP.length; i++) {
     if (y <= YMAP[i][0]) { const [a0, b0] = YMAP[i - 1]; const [a1, b1] = YMAP[i]; return +(b0 + ((b1 - b0) * (y - a0)) / (a1 - a0)).toFixed(1); }
   }
   return y;
 }
-const shapePath = (d, w) => d.replace(/([MLQCZ])([^MLQCZ]*)/g, (_, c, a) => {
+const mapPath = (d, fx, fy) => d.replace(/([MLQCZ])([^MLQCZ]*)/g, (_, c, a) => {
   const n = a.trim() ? a.trim().split(/[\s,]+/).map(Number) : [];
   const out = [];
-  for (let i = 0; i < n.length; i += 2) out.push(w ? wpt(n[i], n[i + 1]) : n[i], Y(n[i + 1]));
+  for (let i = 0; i < n.length; i += 2) out.push(fx(n[i], n[i + 1]), fy(n[i + 1]));
   return c + (out.length ? out.join(' ') + ' ' : '');
 });
-const shape = (svg, sex) => { const w = sex === 'w'; return svg
-  .replace(/ d="([^"]+)"/g, (_, d) => ` d="${shapePath(d, w)}"`)
-  .replace(/cx="([\d.]+)" cy="([\d.]+)"/g, (_, x, y) => `cx="${w ? wpt(+x, +y) : x}" cy="${Y(+y)}"`)
-  .replace(/<(rect|text) x="([\d.]+)" y="([\d.]+)"/g, (_, t, x, y) => `<${t} x="${w ? wpt(+x, +y) : x}" y="${Y(+y)}"`); };
+const mapSvg = (svg, fx, fy) => svg
+  .replace(/ d="([^"]+)"/g, (_, d) => ` d="${mapPath(d, fx, fy)}"`)
+  .replace(/cx="([\d.]+)" cy="([\d.]+)"/g, (_, x, y) => `cx="${fx(+x, +y)}" cy="${fy(+y)}"`)
+  .replace(/<(rect|text) x="([\d.]+)" y="([\d.]+)"/g, (_, t, x, y) => `<${t} x="${fx(+x, +y)}" y="${fy(+y)}"`);
+const shape = (svg, sex) => { const w = sex === 'w' ? wpt : mpt; return mapSvg(svg, (x, y) => w(hx(x, y), y), Y); };
+
+// Bottoms (and belts) are drawn with a low rise at y 194; pull the waistband up
+// to the natural waist (y 174) while the crotch and legs stay where they are.
+const rise = (y) => +(y <= 194 ? y - 20 : y < 236 ? 174 + ((y - 194) * 62) / 42 : y).toFixed(1);
+const WAISTED = new Set(['belt', 'fanny']);
 
 const SHEEN = '<linearGradient id="odsheen" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".14"/></linearGradient>'
   + '<linearGradient id="odvol" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#000" stop-opacity=".16"/><stop offset=".22" stop-color="#000" stop-opacity="0"/><stop offset=".78" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".18"/></linearGradient>';
@@ -443,8 +467,8 @@ function body(tone, ghost, sex) {
   } else if (!ghost) {
     front = `<path d="M84 37 Q82 15 100 14 Q118 15 116 37 Q115 27 108 24 Q100 27 92 24 Q86 27 84 37 Z" fill="${hc}"/>` + det('M90 20 Q96 18 104 19 M94 23 Q102 21 110 23', shade(hc, 0.3), 1, 0.5);
   }
-  const face = ghost ? '' : `<ellipse cx="84.2" cy="40" rx="2" ry="4" fill="${fill}" stroke="${ln}" stroke-width=".8"/><ellipse cx="115.8" cy="40" rx="2" ry="4" fill="${fill}" stroke="${ln}" stroke-width=".8"/>`;
-  const head = `<ellipse cx="100" cy="38" rx="${w ? 14.8 : 15.5}" ry="${w ? 19.4 : 20}" fill="${fill}" stroke="${ln}" stroke-width="1"/>`;
+  const face = ghost ? '' : `<ellipse cx="84.2" cy="40" rx="2.3" ry="4.6" fill="${fill}" stroke="${ln}" stroke-width=".8"/><ellipse cx="115.8" cy="40" rx="2.3" ry="4.6" fill="${fill}" stroke="${ln}" stroke-width=".8"/>`;
+  const head = `<ellipse cx="100" cy="38" rx="${((w ? 14.8 : 15.5) * HEAD).toFixed(1)}" ry="${((w ? 19.4 : 20) * HEAD).toFixed(1)}" fill="${fill}" stroke="${ln}" stroke-width="1"/>`;
   const shadow = ghost ? '' : det('M92 66 Q100 73 108 66', '#000', 2, 0.12) + det('M86 82 Q93 86 98 84 M102 84 Q107 86 114 82', ln, 1, 0.35) + det(both('M82 296 Q86 300 90 296'), ln, 1, 0.3);
   const svg = back + p(arm) + p(hands) + p(torso) + p(feet) + face + head + front + shadow;
   return shape(svg, sex);
@@ -478,11 +502,11 @@ export function model(cards, tone = 1, { label = 'Model wearing the look', sex =
   const sid = `odskin${++uid}`;
   // A look missing its top or bottom is shown on a plain dress form instead of a bare model.
   const form = final && (!list.some((c) => c.s === 'top') || !list.some((c) => c.s === 'bottom' || c.dress));
-  const html = `<svg class="od-model" viewBox="12 2 176 432" role="img" aria-label="${label}"><defs>${defs.join('')}<radialGradient id="odfloor"><stop offset="0" stop-color="#14284b" stop-opacity=".22"/><stop offset="1" stop-color="#14284b" stop-opacity="0"/></radialGradient></defs><ellipse cx="100" cy="418" rx="44" ry="8" fill="url(#odfloor)"/>${body(tone, form, sex)}${layers}</svg>`;
+  const html = `<svg class="od-model" viewBox="12 -6 176 432" role="img" aria-label="${label}"><defs>${defs.join('')}<radialGradient id="odfloor"><stop offset="0" stop-color="#14284b" stop-opacity=".22"/><stop offset="1" stop-color="#14284b" stop-opacity="0"/></radialGradient></defs><ellipse cx="100" cy="418" rx="44" ry="8" fill="url(#odfloor)"/>${body(tone, form, sex)}${layers}</svg>`;
   return html.replaceAll('odskin"', `${sid}"`).replaceAll('url(#odskin)', `url(#${sid})`);
 }
 
-const CROP = { top: '32 50 136 182', dress: '30 50 140 300', bottom: '42 186 116 228', shoes: '66 316 68 112', head: '70 0 60 56', face: '74 22 52 34', neck: '66 52 68 112', torso: '34 60 132 168', hand: '118 210 70 84', wrist: '30 196 40 40' };
+const CROP = { top: '32 50 136 182', dress: '30 50 140 300', bottom: '42 166 116 248', shoes: '66 316 68 112', head: '70 0 60 56', face: '74 22 52 34', neck: '66 52 68 112', torso: '34 60 132 168', hand: '118 210 70 84', wrist: '30 196 40 40' };
 // A card picture: the piece on a pale dress form, cropped to where it sits.
 export function art(card, sex = card.x === 'w' ? 'w' : 'm') {
   const defs = [SHEEN];
