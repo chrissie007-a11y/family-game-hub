@@ -60,6 +60,11 @@ export const GAMES = [
     meta: '2 to 6 players · 60 min', art: 'island', grad: 'linear-gradient(135deg, #3fd0c2 0%, #12a39a 45%, #0b6f74 100%)',
   },
   {
+    id: 'lastcard', name: 'Last Card', ready: true,
+    blurb: 'Match the suit or the number, play Skips and Wilds, and be first to empty your hand.',
+    meta: '2 to 10 players · 15 min', art: 'suits', grad: 'linear-gradient(135deg, #7a2a8c 0%, #3d1450 50%, #160a20 100%)',
+  },
+  {
     id: 'bingo', name: 'Customer Bingo', ready: true,
     blurb: 'A bingo card for a whole shift on the shop floor. Tap a square when a customer does it. First line wins.',
     meta: '2 to 12 players · one shift', art: 'bingo', grad: 'linear-gradient(135deg, #2a4a82 0%, #14284b 55%, #0c1a33 100%)',
