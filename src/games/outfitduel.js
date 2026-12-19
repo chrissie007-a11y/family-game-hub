@@ -19,7 +19,7 @@
 //   rooms/<code>/done/<uid>        true once locked in (dress) or voted (vote)
 
 import { ref, update, set, get, remove, onValue, off } from 'firebase/database';
-import { CARDS, PROMPTS, SLOTS, TONES, art, model, fitsSex } from './outfitduel-cards.js';
+import { CARDS, PROMPTS, SLOTS, TONES, art, model, fitsSex, colorsOf, inHand, styleName } from './outfitduel-cards.js';
 import { token } from '../data.js';
 import { esc, shuffle } from '../ui.js';
 import './outfitduel.css';
@@ -43,10 +43,15 @@ const LETTERS = 'ABCDEFGHIJKLMNOP';
 
 /* ---------- Dealing ---------- */
 
+// A hand is 5 different pieces (styles) of each kind. Each card is one
+// colorway, but the player can wear that piece in any of its colors.
 function dealHand(sex) {
   const deck = shuffle(CARDS.filter((c) => fitsSex(c, sex)).map((c) => c.i));
   const hand = [];
-  for (const s of ORDER) hand.push(...deck.filter((i) => CARDS[i].s === s).slice(0, HAND / 4));
+  for (const s of ORDER) {
+    const seen = new Set();
+    for (const i of deck) { if (CARDS[i].s !== s || seen.has(CARDS[i].g) || seen.size >= HAND / 4) continue; seen.add(CARDS[i].g); hand.push(i); }
+  }
   return hand;
 }
 
@@ -54,7 +59,7 @@ function dealHand(sex) {
 // a slot left empty when time runs out stays empty (-1), and so does the
 // bottom under a dress.
 function keepLook(hand, partial = {}) {
-  const look = ORDER.map((s) => (partial[s] != null && hand.includes(partial[s]) && CARDS[partial[s]]?.s === s ? partial[s] : -1));
+  const look = ORDER.map((s) => (partial[s] != null && inHand(hand, partial[s]) && CARDS[partial[s]]?.s === s ? partial[s] : -1));
   if (isDress(look[0])) look[1] = -1;
   return look;
 }
@@ -176,7 +181,7 @@ async function handleSwaps(ctx, guesses) {
       for (const c of (sw.cards || []).slice(0, 2)) {
         const at = cards.indexOf(c);
         if (at < 0) continue;
-        const pool = CARDS.filter((x) => x.s === CARDS[c].s && fitsSex(x, sexOf(room)) && !cards.includes(x.i));
+        const pool = CARDS.filter((x) => x.s === CARDS[c].s && fitsSex(x, sexOf(room)) && !inHand(cards, x.i));
         if (pool.length) cards[at] = pool[Math.floor(Math.random() * pool.length)].i;
       }
       await set(ref(db, `private/${code}/hands/${uid}`), { rid, cards, swapped: true });
@@ -235,7 +240,7 @@ async function toVote(ctx) {
     const picked = parts.slice(0, 4);
     const tone = TONES[parts[4]] ? parts[4] : (Object.keys(room.players || {}).indexOf(uid) % TONES.length);
     const partial = {};
-    for (const i of picked) if (h.cards?.includes(i) && CARDS[i]) partial[CARDS[i].s] = i;
+    for (const i of picked) if (inHand(h.cards, i)) partial[CARDS[i].s] = i;
     const cards = keepLook(h.cards || [], partial);
     // Someone who picked nothing at all sits this runway out.
     if (cards.some((i) => i >= 0)) looks.push({ uid, cards, tone });
@@ -303,7 +308,7 @@ async function lockIn(ctx, auto = false) {
   const h = hand.val;
   if (!h || h.rid !== room.round.rid || od.locked) return;
   const cards = keepLook(h.cards || [], od.look);
-  if (!auto && needed(od.look).some((s) => od.look[s] == null || !h.cards?.includes(od.look[s]))) { ctx.toast('Finish the look first.'); return; }
+  if (!auto && needed(od.look).some((s) => od.look[s] == null || !inHand(h.cards, od.look[s]))) { ctx.toast('Finish the look first.'); return; }
   od.locked = cards; od.restock = false;
   savePicks(ctx);
   await set(ref(db, `private/${code}/plays/${uid}`), { rid: room.round.rid, text: [...cards, od.tone ?? 1].join('.') });
@@ -325,12 +330,25 @@ export async function handle(act, el, ctx) {
         od.marks = od.marks.includes(i) ? od.marks.filter((x) => x !== i) : od.marks.length < 2 ? [...od.marks, i] : od.marks;
       } else {
         const s = CARDS[i].s;
-        od.look[s] = od.look[s] === i ? null : i;
+        // Tapping the piece you wear takes it off; otherwise put it on in the color you last chose for it.
+        const on = od.look[s] != null && CARDS[od.look[s]]?.g === CARDS[i].g;
+        od.colors ||= {};
+        od.look[s] = on ? null : (od.colors[CARDS[i].g.id] ?? i);
         // Jump to the next tab that still needs a pick.
         if (od.look[s] != null) od.tab = needed(od.look).find((x) => od.look[x] == null) || s;
         saveDraft(ctx);
       }
       savePicks(ctx); ctx.render();
+      break;
+    }
+    case 'od-color': {
+      const od = myPicks(ctx);
+      if (od.locked) return;
+      const i = Number(el.dataset.i);
+      if (!CARDS[i] || !inHand(hand.val?.cards, i)) return;
+      od.look[CARDS[i].s] = i;
+      (od.colors ||= {})[CARDS[i].g.id] = i;
+      saveDraft(ctx); savePicks(ctx); ctx.render();
       break;
     }
     case 'od-tab': { const od = myPicks(ctx); od.tab = el.dataset.s; savePicks(ctx); ctx.render(); break; }
@@ -346,7 +364,7 @@ export async function handle(act, el, ctx) {
     case 'od-restock-go': {
       const od = myPicks(ctx);
       if (!od.marks.length) return;
-      for (const i of od.marks) if (od.look[CARDS[i].s] === i) od.look[CARDS[i].s] = null;
+      for (const i of od.marks) if (CARDS[od.look[CARDS[i].s]]?.g === CARDS[i].g) od.look[CARDS[i].s] = null;
       const marks = od.marks;
       od.restock = false; od.marks = []; od.swapAsked = true;
       savePicks(ctx); ctx.render();
@@ -457,11 +475,12 @@ function dressScreen(ctx) {
   }
   const cards = h.cards || [];
   // Drop picks that a restock took away.
-  for (const s of ORDER) if (od.look[s] != null && !cards.includes(od.look[s])) od.look[s] = null;
+  for (const s of ORDER) if (od.look[s] != null && !inHand(cards, od.look[s])) od.look[s] = null;
   od.marks = od.marks.filter((i) => cards.includes(i));
   const sex = sexOf(room);
   const wearing = wornOf(od.look);
-  const worn = new Set(wearing);
+  const wornG = new Set(wearing.map((i) => CARDS[i]?.g));
+  const wornAs = (i) => wearing.find((w) => CARDS[w]?.g === CARDS[i].g);
   const missing = needed(od.look).length - wearing.length;
   const full = missing === 0;
   if (!ORDER.includes(od.tab)) od.tab = needed(od.look).find((x) => od.look[x] == null) || 'top';
@@ -469,14 +488,23 @@ function dressScreen(ctx) {
   const tabs = `<div class="od-tabs" role="tablist" aria-label="Your cards by kind">${ORDER.map((s) => { const got = s === 'bottom' && isDress(od.look.top) ? 'dress' : od.look[s] != null ? 'got' : '';
     return `<button type="button" role="tab" class="${got}" data-action="od-tab" data-s="${s}" aria-selected="${od.tab === s}">${TAB[s]}<span>${got ? '✓' : cards.filter((i) => CARDS[i]?.s === s).length}</span></button>`; }).join('')}</div>`;
   const sorted = cards.filter((i) => CARDS[i]?.s === od.tab);
+  const cur = od.look[od.tab] != null && !(od.tab === 'bottom' && isDress(od.look.top)) ? od.look[od.tab] : null;
+  const sw = (v) => { const a = v.c; const b = v.c2 || v.c;
+    if (['stripe', 'rugby', 'pin'].includes(v.p)) return `repeating-linear-gradient(0deg, ${a} 0 4px, ${b} 4px ${v.p === 'pin' ? 5 : 8}px)`;
+    if (['check', 'plaid'].includes(v.p)) return `repeating-linear-gradient(0deg, transparent 0 4px, ${b}99 4px 7px), repeating-linear-gradient(90deg, ${a} 0 4px, ${b}99 4px 7px)`;
+    if (['dot', 'floral', 'sequin'].includes(v.p)) return `radial-gradient(circle, ${b} 0 2px, transparent 2.5px) 0 0 / 8px 8px, ${a}`;
+    if (v.p === 'cable' || v.p === 'shine') return `linear-gradient(135deg, ${a}, ${b})`;
+    return v.c2 && v.c2 !== v.c && !v.p ? `linear-gradient(135deg, ${a} 0 55%, ${b} 55% 100%)` : a; };
+  const swatches = cur != null && !od.restock ? `<div class="od-colors"><p class="small"><b>${esc(styleName(cur))} color:</b> ${esc(CARDS[cur].v.name)}</p><div class="od-sw" role="group" aria-label="Colors and patterns">${colorsOf(cur).map((c) => `<button type="button" data-action="od-color" data-i="${c.i}" aria-pressed="${c.i === cur}" aria-label="${esc(c.v.name)}" title="${esc(c.v.name)}" style="background:${sw(c.v)}"></button>`).join('')}</div></div>` : '';
   const swapUsed = h.swapped || od.swapAsked;
   const tones = `<div class="od-tones" role="group" aria-label="Model skin tone">${TONES.map((t, k) => `<button type="button" data-action="od-tone" data-t="${k}" aria-pressed="${k === od.tone}" style="background:${t}" aria-label="Skin tone ${k + 1}"></button>`).join('')}</div>`;
   return `${header(ctx)}${promptCard(room, `Round ${r.n} · get dressed`)}${clock}
     <div class="od-dress">${stage(wearing, od.tone, 'Your model', sex, false)}<div class="od-side">${pieceList(wearing)}<p class="small muted" style="margin:4px 0">Model</p>${tones}<p class="small muted">Pieces with a <em class="od-em">red</em> style tag fit the vibe.</p></div></div>
     <h3 class="od-h">${od.restock ? 'Tap up to 2 cards to swap' : 'Your hand'}</h3>${tabs}
     ${od.tab === 'bottom' && isDress(od.look.top) && !od.restock ? '<p class="small muted" style="margin:0 0 8px">You\'re wearing a dress, so no bottom is needed. Pick one here only if you swap the dress for a top.</p>' : ''}
-    <div class="od-hand" role="tabpanel" aria-label="${TAB[od.tab]}">${sorted.map((i) => { const c = CARDS[i]; const cls = od.restock ? (od.marks.includes(i) ? 'marked' : '') : (worn.has(i) ? 'worn' : '');
-      return `<button type="button" class="od-card ${cls}" data-action="od-card" data-i="${i}" aria-pressed="${od.restock ? od.marks.includes(i) : worn.has(i)}"><span class="sl">${c.dress ? 'Dress' : slotName(c.s)}</span>${art(c, sex)}<span class="nm">${esc(c.n)}</span><span class="tg">${c.t.map((t) => (vibe.includes(t) ? `<em>${t}</em>` : t)).join(' · ')}</span></button>`; }).join('')}</div>
+    ${swatches}
+    <div class="od-hand" role="tabpanel" aria-label="${TAB[od.tab]}">${sorted.map((i) => { const on = wornG.has(CARDS[i].g); const c = CARDS[on ? wornAs(i) : (od.colors?.[CARDS[i].g.id] ?? i)]; const cls = od.restock ? (od.marks.includes(i) ? 'marked' : '') : (on ? 'worn' : '');
+      return `<button type="button" class="od-card ${cls}" data-action="od-card" data-i="${i}" aria-pressed="${od.restock ? od.marks.includes(i) : on}"><span class="sl">${c.dress ? 'Dress' : slotName(c.s)}</span>${art(c, sex)}<span class="nm">${esc(styleName(i))}</span><span class="small od-ncol">${colorsOf(i).length} colors</span><span class="tg">${c.t.map((t) => (vibe.includes(t) ? `<em>${t}</em>` : t)).join(' · ')}</span></button>`; }).join('')}</div>
     <div class="od-actions">${od.restock
       ? `<button class="btn" data-action="od-restock-cancel">Cancel</button><button class="btn od-navy" data-action="od-restock-go" ${od.marks.length ? '' : 'disabled'}>Swap ${od.marks.length || ''} card${od.marks.length === 1 ? '' : 's'}</button>`
       : `<button class="btn" data-action="od-restock" ${swapUsed ? 'disabled' : ''}>${h.swapped ? 'Swap used' : od.swapAsked ? 'Swapping…' : 'Swap 2 cards'}</button><button class="btn od-red" data-action="od-lock" ${full ? '' : 'disabled'}>${full ? 'Lock in my look' : `Fill ${missing} more`}</button>`}</div>

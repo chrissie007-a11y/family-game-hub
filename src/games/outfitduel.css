@@ -103,3 +103,9 @@ button.od-look { cursor: pointer; }
 .od-tabs button.got span, .od-tabs button.dress span { background: var(--dk-red); color: #fff; }
 .od-tabs button[aria-selected="true"] { background: var(--dk-navy); border-color: var(--dk-navy); color: #fff; }
 .od-look li.od-short { color: var(--dk-red); font-style: italic; }
+.od-colors { background: #fff; border: 1.5px solid var(--dk-line); border-radius: 14px; padding: 8px 10px 10px; margin: 0 0 10px; }
+.od-colors p { margin: 0 0 6px; color: var(--dk-navy); }
+.od-sw { display: flex; flex-wrap: wrap; gap: 6px; }
+.od-sw button { width: 30px; height: 30px; border-radius: 50%; border: 1.5px solid rgba(20, 40, 75, .25); cursor: pointer; padding: 0; }
+.od-sw button[aria-pressed="true"] { outline: 3px solid var(--dk-red); outline-offset: 2px; }
+.od-card .od-ncol { display: block; color: var(--dk-muted); font-size: 11px; }

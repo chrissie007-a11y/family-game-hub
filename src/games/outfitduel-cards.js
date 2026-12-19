@@ -240,7 +240,7 @@ const EXTRAS = [
     d: (f) => f.fab('M88 68 Q100 80 112 68 L113 75 Q100 88 87 75 Z') + f.fab('M97 80 L90 100 L100 94 L110 100 L103 80 Z') },
   { id: 'knitscarf', n: 'knit scarf', t: ['Cozy'], v: 'neck', L: 8, cws: [cw('Cream', C.cream), cw('Red', C.red), cw('Tartan', C.navy, C.forest, 'plaid'), cw('Grey', C.grey), cw('Camel', C.camel)],
     d: (f) => f.fab('M85 66 Q100 82 115 66 L117 80 Q100 95 83 80 Z') + f.fab('M93 84 L88 152 L102 152 L104 88 Z') + det('M89 152 L88 158 M93 152 L93 158 M97 152 L97 158 M101 152 L102 158', f.c, 1.4, 1) },
-  { id: 'pearls', x: 'w', n: 'pearl necklace', t: ['Classy', 'Preppy'], v: 'neck', L: 8, cws: [cw('White', '#f5f1e6'), cw('Pink', '#f3d9dc')],
+  { id: 'pearls', pal: 'fixed', x: 'w', n: 'pearl necklace', t: ['Classy', 'Preppy'], v: 'neck', L: 8, cws: [cw('White', '#f5f1e6'), cw('Pink', '#f3d9dc')],
     d: (f) => Array.from({ length: 15 }, (_, i) => { const a = Math.PI * (0.1 + (0.8 * i) / 14); return `<circle cx="${(100 - 13 * Math.cos(a)).toFixed(1)}" cy="${(76 + 18 * Math.sin(a)).toFixed(1)}" r="2.1" fill="${f.c}" stroke="${shade(f.c, -0.3)}" stroke-width=".6"/>`; }).join('') },
   { id: 'chain', n: 'chunky chain', t: ['Loud', 'Street'], v: 'neck', L: 8, cws: [cw('Gold', C.gold), cw('Silver', C.silver)],
     d: (f) => det('M87 74 Q100 104 113 74', f.c, 3.2, 1) + det('M87 74 Q100 104 113 74', shade(f.c, -0.35), 1, 0.7) + `<circle cx="100" cy="94" r="4" fill="${f.c}" stroke="${shade(f.c, -0.35)}"/>` },
@@ -248,7 +248,7 @@ const EXTRAS = [
     d: (f) => f.fab('M58 86 Q100 70 142 86 L143 98 Q100 86 57 98 Z') + f.fab('M84 92 Q90 110 97 118 L103 118 Q110 110 116 92 L109 92 Q104 104 100 109 Q96 104 91 92 Z') + `<circle cx="100" cy="116" r="5" fill="${f.c}" stroke="${f.line}" stroke-width="1"/>` + det('M60 92 Q100 80 140 92', f.dark, 1, 0.4) },
   { id: 'vest', n: 'puffer vest', t: ['Cozy', 'Sporty'], v: 'torso', L: 6, cws: [cw('Red', C.red), cw('Navy', C.navy), cw('Black', C.black), cw('Neon', C.neon, null, null, 'Loud')],
     d: (f) => f.fab(sym([['M', 100, 78], ['Q', 94, 76, 89, 66], ['L', 80, 70], ['Q', 69, 92, 67, 116], ['Q', 68, 150, 69, 172], ['L', 66, 214], ['Q', 84, 218, 100, 218]])) + det('M100 78 L100 217', f.dark, 1.4, 0.8) + det('M69 104 Q100 110 131 104 M68 134 Q100 140 132 134 M68 164 Q100 170 132 164 M67 194 Q100 200 133 194', f.dark, 1.2, 0.5) },
-  { id: 'belt', n: 'leather belt', t: ['Classy'], v: 'torso', L: 5, cws: [cw('Tan', C.tan, C.gold), cw('Black', C.black, C.silver)],
+  { id: 'belt', pal: 'leather', n: 'leather belt', t: ['Classy'], v: 'torso', L: 5, cws: [cw('Tan', C.tan, C.gold), cw('Black', C.black, C.silver)],
     d: (f) => f.fab('M69 196 L131 196 L131 205 L69 205 Z') + `<rect x="95" y="194" width="10" height="13" rx="1.5" fill="none" stroke="${f.c2}" stroke-width="2"/>` },
   { id: 'fanny', n: 'belt bag', t: ['Loud', 'Sporty'], v: 'torso', L: 7, cws: [cw('Hot pink', C.hot), cw('Black', C.black), cw('Neon', C.neon)],
     d: (f) => det('M68 186 Q100 176 132 186', '#2b2b2b', 3, 1) + f.fab('M84 184 Q100 178 116 184 Q121 198 113 206 Q100 210 87 206 Q79 198 84 184 Z') + det('M86 190 Q100 185 114 190', f.dark, 1.4, 0.8) },
@@ -273,6 +273,47 @@ const EXTRAS = [
   { id: 'headband', x: 'w', n: 'padded headband', t: ['Preppy'], v: 'head', L: 11, cws: [cw('Navy', C.navy), cw('Black', C.black), cw('Pink', C.pink), cw('Tartan', C.red, C.navy, 'plaid')],
     d: (f) => f.fab('M83 26 Q100 10 117 26 L114 30 Q100 18 86 30 Z') },
 ];
+
+/* ---------- Palettes ---------- */
+// Each piece keeps its own colorways and also offers a shared palette, so a
+// player picks a style from the hand and then any color or pattern for it.
+// [name, main, second color, pattern, extra tag]
+const SOLID = [['White', C.white], ['Black', C.black], ['Navy', C.navy], ['Heather grey', C.heather], ['Charcoal', C.charcoal], ['Red', C.red], ['Burgundy', C.burgundy],
+  ['Pink', C.pink], ['Hot pink', C.hot, null, null, 'Loud'], ['Orange', C.orange, null, null, 'Loud'], ['Mustard', C.mustard], ['Cream', C.cream], ['Camel', C.camel], ['Khaki', C.khaki],
+  ['Olive', C.olive], ['Forest', C.forest], ['Emerald', C.emerald], ['Teal', C.teal], ['Sage', C.sage], ['Sky blue', C.sky], ['Cobalt', C.cobalt], ['Lilac', C.lilac],
+  ['Chocolate', C.choc], ['Neon', C.neon, null, null, 'Loud']];
+const PRINTS = [['Navy and white striped', C.white, C.navy, 'stripe', 'Preppy'], ['Red and white striped', C.white, C.red, 'stripe', 'Preppy'], ['Black and white striped', C.white, C.black, 'stripe'],
+  ['Blue gingham', C.white, C.cobalt, 'check', 'Preppy'], ['Red gingham', C.white, C.red, 'check', 'Preppy'], ['Red tartan', C.red, C.navy, 'plaid'], ['Green tartan', C.forest, C.navy, 'plaid'],
+  ['Cream floral', C.cream, C.rust, 'floral', 'Loud'], ['Navy floral', C.navy, C.pink, 'floral', 'Loud'], ['Navy polka dot', C.navy, C.white, 'dot'], ['Charcoal pinstripe', C.charcoal, C.heather, 'pin', 'Classy']];
+const DUO = [['Navy and white', C.navy, C.white], ['Red and white', C.red, C.white], ['Black and white', C.black, C.white], ['Forest and cream', C.forest, C.cream], ['Navy and red', C.navy, C.red],
+  ['Burgundy and cream', C.burgundy, C.cream], ['Sky blue and navy', C.sky, C.navy], ['Pink and white', C.pink, C.white], ['Mustard and navy', C.mustard, C.navy], ['Grey and red', C.heather, C.red],
+  ['Black and gold', C.black, C.gold], ['Teal and white', C.teal, C.white]];
+const METAL = [['Gold', C.gold], ['Silver', C.silver], ['Rose gold', '#d9a08b'], ['Gunmetal', '#5b5f68']];
+const LEATHER = [['White', C.white], ['Black', C.black], ['Tan', C.tan], ['Chocolate', C.choc], ['Navy', C.navy], ['Burgundy', C.burgundy], ['Red', C.red, null, null, 'Loud'], ['Cream', C.cream],
+  ['Grey', C.grey], ['Olive', C.olive], ['Pink', C.pink], ['Cobalt', C.cobalt]];
+const isMetal = (c) => c === C.gold || c === C.silver;
+function palette(g, s) {
+  const b = g.cws[0];
+  const keep = (list, fn) => list.map(([n, c, c2, p, tag]) => fn(n, c, c2, p, tag));
+  if (g.pal === 'fixed') return [];
+  if (g.pal === 'leather') return keep(LEATHER, (n, c, c2, p, tag) => cw(n, c, b.c2, null, tag));
+  if (g.cws.every((v) => isMetal(v.c))) return keep(METAL, (n, c) => cw(n, c));
+  if (['sequin', 'shine', 'cable'].includes(b.p)) {
+    const lift = { sequin: 0.45, shine: 0.35, cable: 0.15 }[b.p];
+    return keep(SOLID.filter(([n]) => n !== 'Neon'), (n, c, c2, p, tag) => cw(n, c, shade(c, c === C.white || c === C.cream ? -0.12 : lift), b.p, tag));
+  }
+  if (b.p === 'rugby' || (b.c2 && !b.p)) return keep(DUO, (n, c, c2) => cw(n, c, c2, b.p));
+  if (s === 'shoes') return keep(LEATHER, (n, c, c2, p, tag) => cw(n, c, null, null, tag));
+  const solids = keep(SOLID, (n, c, c2, p, tag) => cw(n, c, null, null, tag));
+  const prints = (s === 'top' || s === 'bottom') && g.id !== 'leggings' ? keep(PRINTS, (n, c, c2, p, tag) => cw(n, c, c2, p, tag)) : [];
+  return [...solids, ...prints];
+}
+for (const [s, list] of [['top', TOPS], ['bottom', BOTTOMS], ['shoes', SHOES], ['extra', EXTRAS]]) {
+  for (const g of list) {
+    const have = new Set(g.cws.map((v) => v.name.toLowerCase()));
+    for (const v of palette(g, s)) if (!have.has(v.name.toLowerCase())) { have.add(v.name.toLowerCase()); g.cws.push(v); }
+  }
+}
 
 /* ---------- Cards ---------- */
 
@@ -415,6 +456,13 @@ export function art(card, sex = card.x === 'w' ? 'w' : 'm') {
   const box = CROP[card.dress ? 'dress' : card.s === 'extra' ? card.g.v : card.s];
   return `<svg viewBox="${box}" role="img" aria-label="${card.n.replace(/"/g, '')}"><defs>${defs.join('')}</defs>${body(1, true, sex)}${g}</svg>`;
 }
+
+// All colorways of the same piece as card i (the colors a player can choose from).
+export const colorsOf = (i) => (CARDS[i] ? CARDS.filter((c) => c.g === CARDS[i].g) : []);
+// Whether card i is a color of a piece in this hand.
+export const inHand = (hand, i) => !!CARDS[i] && (hand || []).some((h) => CARDS[h]?.g === CARDS[i].g);
+// A piece's name without its color, like "Polo" or "Knee-high boots".
+export const styleName = (i) => { const n = CARDS[i]?.g.n || ''; return n.charAt(0).toUpperCase() + n.slice(1); };
 
 // Cards that fit a women's ('w') or men's ('m') round.
 export const fitsSex = (c, sex) => c.x === 'u' || c.x === sex;
