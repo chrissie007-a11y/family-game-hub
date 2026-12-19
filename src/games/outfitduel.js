@@ -1,0 +1,489 @@
+// Outfit Duel. Each round shows a styling prompt with two vibe tags. Everyone
+// is dealt a private hand of 10 clothing cards and has a short timer to build
+// a look: one top, bottom, shoes and extra. One restock a round swaps up to 2
+// cards. Then all looks are shown without names and everyone votes for a
+// favorite (not their own). 2 points a vote, plus 1 for each piece that fits
+// the vibe. The last round counts double.
+//
+// Look: the Dockside house brand (navy, red, white, rugby stripes), shared by
+// the store games. No real store names or logos.
+//
+// The host's phone is the referee, like the other hub games, and it uses only
+// paths the database rules already allow:
+//   private/<code>/hands/<uid>     { rid, cards, swapped }  (host writes, player reads)
+//   private/<code>/plays/<uid>     { rid, text: "top.bottom.shoes.extra" }
+//   private/<code>/guesses/<uid>   { swap: { rid, cards }, vote: { rid, look } }
+//   private/<code>/key             { rid, map: { lookId: uid } }
+//   rooms/<code>/done/<uid>        true once locked in (dress) or voted (vote)
+
+import { ref, update, set, get, remove, onValue, off } from 'firebase/database';
+import { CARDS, PROMPTS, SLOTS, art } from './outfitduel-cards.js';
+import { token } from '../data.js';
+import { esc, shuffle } from '../ui.js';
+import './outfitduel.css';
+
+export const defaultSettings = { rounds: 3, secs: 60 };
+export const noCardLevel = true;
+const HAND = 10;
+const GRACE = 4000; // ms after the clock before the host fills in missing looks
+
+const playersOf = (room) => Object.entries(room.players || {}).sort((a, b) => (a[1].joinedAt || 0) - (b[1].joinedAt || 0));
+const nameOf = (room, uid) => room.players?.[uid]?.name || 'Someone';
+const newRid = (n) => `${n}-${Date.now().toString(36)}`;
+const vibeOf = (room) => PROMPTS[room.round?.prompt]?.[1] || [];
+const fits = (cardIds, vibe) => cardIds.filter((i) => CARDS[i]?.t.some((t) => vibe.includes(t))).length;
+const ORDER = SLOTS.map(([s]) => s);
+const LETTERS = 'ABCDEFGHIJKLMNOP';
+
+/* ---------- Dealing ---------- */
+
+function dealHand() {
+  const deck = shuffle(CARDS.map((c) => c.i));
+  const hand = [];
+  for (const s of ORDER) hand.push(...deck.filter((i) => CARDS[i].s === s).slice(0, 2));
+  hand.push(...deck.filter((i) => !hand.includes(i)).slice(0, HAND - hand.length));
+  return shuffle(hand);
+}
+
+// One card from each slot, chosen at random (for players whose time ran out).
+function fillLook(hand, partial = {}) {
+  const look = {};
+  for (const s of ORDER) {
+    const own = hand.filter((i) => CARDS[i]?.s === s);
+    look[s] = own.includes(partial[s]) ? partial[s] : own[Math.floor(Math.random() * own.length)];
+  }
+  return ORDER.map((s) => look[s]);
+}
+
+/* ---------- My hand (live) ---------- */
+
+let hand = { key: '', val: null, unsub: null };
+function watchHand(ctx) {
+  const key = `${ctx.code}/${ctx.uid}`;
+  if (hand.key === key) return hand.val;
+  if (hand.unsub) hand.unsub();
+  const r = ref(ctx.db, `private/${ctx.code}/hands/${ctx.uid}`);
+  const cb = onValue(r, (snap) => { hand.val = snap.val() || { cards: [] }; ctx.render(); }, () => { hand.val = { cards: [] }; });
+  hand = { key, val: null, unsub: () => off(r, 'value', cb) };
+  return null;
+}
+
+// What this phone picked, kept per round so a reload still knows "your look".
+function myPicks(ctx) {
+  const rid = ctx.room.round?.rid;
+  if (!ctx.ui.od || ctx.ui.od.rid !== rid) {
+    let saved = null;
+    try { saved = JSON.parse(sessionStorage.getItem(`od-${ctx.code}-${rid}`) || 'null'); } catch { /* ignore */ }
+    ctx.ui.od = saved || { rid, look: {}, marks: [], restock: false, locked: null, vote: null };
+  }
+  return ctx.ui.od;
+}
+function savePicks(ctx) {
+  try { sessionStorage.setItem(`od-${ctx.code}-${ctx.ui.od.rid}`, JSON.stringify(ctx.ui.od)); } catch { /* ignore */ }
+}
+
+/* ---------- Lobby panel ---------- */
+
+export function lobbyPanel(ctx) {
+  const { room, isHost } = ctx;
+  const rounds = room.settings?.rounds || defaultSettings.rounds;
+  const secs = room.settings?.secs || defaultSettings.secs;
+  const chips = (act, list, cur, fmt) => `<div class="row">${list.map((n) => `<button type="button" class="chip" data-action="${act}" data-n="${n}" aria-pressed="${n === cur}" style="padding:6px 16px">${fmt(n)}</button>`).join('')}</div>`;
+  return `
+    <h2>Outfit Duel</h2>
+    <p class="muted">Each round you get a styling prompt and a hand of clothing cards. Build a look with a top, bottom, shoes and one extra before the clock runs out. Then everyone votes for the best look without seeing names. 2 points a vote, plus 1 for each piece that fits the vibe. The last round counts double.</p>
+    ${isHost ? `<div class="stack" style="gap:8px"><strong>Rounds</strong>${chips('od-rounds', [3, 5], rounds, (n) => n)}</div>
+      <div class="stack" style="gap:8px"><strong>Time to dress</strong>${chips('od-secs', [45, 60, 90], secs, (n) => `${n} sec`)}</div>`
+      : `<p><strong>${rounds} rounds, ${secs} seconds to dress.</strong></p>`}`;
+}
+
+/* ---------- Host: rounds, looks, votes ---------- */
+
+export async function start(ctx) {
+  const { db, room, code } = ctx;
+  const order = playersOf(room).map(([u]) => u);
+  const prompts = shuffle(PROMPTS.map((_, i) => i));
+  await set(ref(db, `private/${code}`), { prompts });
+  await update(ref(db, `rooms/${code}`), {
+    scores: Object.fromEntries(order.map((u) => [u, 0])), history: null,
+  });
+  await newRound(ctx, 1);
+}
+
+async function newRound(ctx, n) {
+  const { db, room, code } = ctx;
+  const pSnap = await get(ref(db, `private/${code}/prompts`));
+  let prompts = pSnap.val() || [];
+  if (!prompts.length) prompts = shuffle(PROMPTS.map((_, i) => i));
+  const prompt = prompts.shift();
+  const rid = newRid(n);
+  const secs = room.settings?.secs || defaultSettings.secs;
+  const rounds = room.settings?.rounds || defaultSettings.rounds;
+  const changes = { [`private/${code}/prompts`]: prompts, [`private/${code}/key`]: null, [`private/${code}/plays`]: null, [`private/${code}/guesses`]: null };
+  const dealt = {};
+  for (const [uid] of playersOf(room)) { changes[`private/${code}/hands/${uid}`] = { rid, cards: dealHand(), swapped: false }; dealt[uid] = rid; }
+  await update(ref(db), changes);
+  await update(ref(db, `rooms/${code}`), {
+    status: 'dress', done: null, dealt,
+    round: { n, rid, prompt, last: n >= rounds, deadline: Date.now() + secs * 1000 + 1500 },
+  });
+}
+
+const busy = new Set();
+async function once(key, fn) {
+  if (busy.has(key)) return;
+  busy.add(key);
+  try { await fn(); } catch (e) { console.error(e); busy.delete(key); }
+}
+
+let hostCtx = null;
+let guessWatch = { code: '', unsub: null };
+function watchGuesses(ctx) {
+  if (guessWatch.code === ctx.code) return;
+  if (guessWatch.unsub) guessWatch.unsub();
+  const r = ref(ctx.db, `private/${ctx.code}/guesses`);
+  const cb = onValue(r, (snap) => { if (hostCtx?.isHost) handleSwaps(hostCtx, snap.val() || {}); }, () => {});
+  guessWatch = { code: ctx.code, unsub: () => off(r, 'value', cb) };
+}
+function stopGuesses() { if (guessWatch.unsub) guessWatch.unsub(); guessWatch = { code: '', unsub: null }; }
+
+async function handleSwaps(ctx, guesses) {
+  const { db, code, room } = ctx;
+  const rid = room.round?.rid;
+  if (room.status !== 'dress') return;
+  for (const [uid, g] of Object.entries(guesses)) {
+    const sw = g?.swap;
+    if (!sw || sw.rid !== rid) continue;
+    once(`swap-${rid}-${uid}`, async () => {
+      const hs = (await get(ref(db, `private/${code}/hands/${uid}`))).val();
+      if (!hs || hs.rid !== rid || hs.swapped) return;
+      const cards = [...(hs.cards || [])];
+      for (const c of (sw.cards || []).slice(0, 2)) {
+        const at = cards.indexOf(c);
+        if (at < 0) continue;
+        const pool = CARDS.filter((x) => x.s === CARDS[c].s && !cards.includes(x.i));
+        if (pool.length) cards[at] = pool[Math.floor(Math.random() * pool.length)].i;
+      }
+      await set(ref(db, `private/${code}/hands/${uid}`), { rid, cards, swapped: true });
+      await remove(ref(db, `private/${code}/guesses/${uid}/swap`));
+    });
+  }
+}
+
+export function hostTick(ctx) {
+  const { room } = ctx;
+  hostCtx = ctx;
+  if (!room.round || room.status === 'lobby' || room.status === 'over') { if (room.status === 'lobby') stopGuesses(); return; }
+  watchGuesses(ctx);
+  const r = room.round;
+  const done = room.done || {};
+  const here = playersOf(room).filter(([, p]) => p.online).map(([u]) => u);
+
+  if (room.status === 'dress') {
+    // Anyone who joined after the deal gets a hand for this round.
+    const late = playersOf(room).map(([u]) => u).filter((u) => room.dealt?.[u] !== r.rid);
+    if (late.length) once(`deal-${r.rid}-${late.join(',')}`, () => dealLate(ctx, late));
+    const dressing = here.filter((u) => room.dealt?.[u] === r.rid);
+    const allIn = dressing.length && dressing.every((u) => done[u]);
+    if (allIn || Date.now() > (r.deadline || 0) + GRACE) once(`vote-${r.rid}`, () => toVote(ctx));
+  }
+  if (room.status === 'vote') {
+    const nobodyCanVote = (r.looks || []).length < 2;
+    if (nobodyCanVote || (here.length && here.every((u) => done[u]))) once(`reveal-${r.rid}`, () => toReveal(ctx));
+  }
+}
+
+async function dealLate(ctx, uids) {
+  const { db, code, room } = ctx;
+  const rid = room.round.rid;
+  const changes = {};
+  for (const uid of uids) {
+    changes[`private/${code}/hands/${uid}`] = { rid, cards: dealHand(), swapped: false };
+    changes[`rooms/${code}/dealt/${uid}`] = rid;
+    if (room.scores?.[uid] == null) changes[`rooms/${code}/scores/${uid}`] = 0;
+  }
+  await update(ref(db), changes);
+}
+
+async function toVote(ctx) {
+  const { db, room, code } = ctx;
+  const r = room.round;
+  const [handsSnap, playsSnap] = await Promise.all([get(ref(db, `private/${code}/hands`)), get(ref(db, `private/${code}/plays`))]);
+  const hands = handsSnap.val() || {};
+  const plays = playsSnap.val() || {};
+  const looks = [];
+  for (const [uid] of playersOf(room)) {
+    const h = hands[uid];
+    if (!h || h.rid !== r.rid) continue;
+    const p = plays[uid];
+    const picked = p?.rid === r.rid ? String(p.text || '').split('.').map(Number) : [];
+    const partial = {};
+    for (const i of picked) if (h.cards?.includes(i) && CARDS[i]) partial[CARDS[i].s] = i;
+    looks.push({ uid, cards: fillLook(h.cards || [], partial), auto: !p || p.rid !== r.rid });
+  }
+  const mixed = shuffle(looks).map((l, k) => ({ ...l, id: `L${k}` }));
+  await set(ref(db, `private/${code}/key`), { rid: r.rid, map: Object.fromEntries(mixed.map((l) => [l.id, l.uid])) });
+  await update(ref(db, `rooms/${code}`), {
+    status: 'vote', done: null,
+    'round/looks': mixed.map(({ id, cards }) => ({ id, cards })),
+  });
+}
+
+async function toReveal(ctx) {
+  const { db, room, code } = ctx;
+  const r = room.round;
+  const [keySnap, gSnap] = await Promise.all([get(ref(db, `private/${code}/key`)), get(ref(db, `private/${code}/guesses`))]);
+  const key = keySnap.val();
+  if (!key || key.rid !== r.rid) throw new Error('no key');
+  const vibe = vibeOf(room);
+  const mult = r.last ? 2 : 1;
+  const votesFor = {};
+  for (const [uid, g] of Object.entries(gSnap.val() || {})) {
+    const v = g?.vote;
+    if (!v || v.rid !== r.rid || !key.map[v.look] || key.map[v.look] === uid) continue;
+    (votesFor[v.look] ||= []).push(uid);
+  }
+  const results = (r.looks || []).map((l) => {
+    const voters = votesFor[l.id] || [];
+    const m = fits(l.cards, vibe);
+    return { id: l.id, uid: key.map[l.id], voters, votes: voters.length, m, total: (voters.length * 2 + m) * mult };
+  }).sort((a, b) => b.total - a.total || b.votes - a.votes);
+  const scores = { ...(room.scores || {}) };
+  for (const x of results) scores[x.uid] = (scores[x.uid] || 0) + x.total;
+  const best = results[0];
+  const bp = room.players?.[best?.uid] || {};
+  const bestLook = (r.looks || []).find((l) => l.id === best?.id);
+  await update(ref(db, `rooms/${code}`), {
+    status: 'reveal', scores,
+    'round/results': results,
+    ...(best ? { [`history/${r.n}`]: { prompt: r.prompt, uid: best.uid, name: bp.name || 'Someone', color: bp.color || 'white', cards: bestLook?.cards || [], total: best.total } } : {}),
+  });
+}
+
+async function nextRound(ctx) {
+  const { db, room, code } = ctx;
+  if (room.round.last) { await update(ref(db, `rooms/${code}`), { status: 'over' }); return; }
+  await newRound(ctx, room.round.n + 1);
+}
+
+/* ---------- Player actions ---------- */
+
+async function lockIn(ctx, auto = false) {
+  const { db, code, uid, room } = ctx;
+  const od = myPicks(ctx);
+  const h = hand.val;
+  if (!h || h.rid !== room.round.rid || od.locked) return;
+  const cards = fillLook(h.cards || [], od.look);
+  if (!auto && cards.some((c, k) => od.look[ORDER[k]] !== c)) { ctx.toast('Pick one of each first.'); return; }
+  od.locked = cards; od.restock = false;
+  savePicks(ctx);
+  await set(ref(db, `private/${code}/plays/${uid}`), { rid: room.round.rid, text: cards.join('.') });
+  await set(ref(db, `rooms/${code}/done/${uid}`), true);
+  if (auto) ctx.toast('Time! Your look was locked in.');
+}
+
+export async function handle(act, el, ctx) {
+  const { db, room, code, uid } = ctx;
+  switch (act) {
+    case 'od-rounds': await update(ref(db, `rooms/${code}/settings`), { rounds: Number(el.dataset.n) }); break;
+    case 'od-secs': await update(ref(db, `rooms/${code}/settings`), { secs: Number(el.dataset.n) }); break;
+    case 'od-card': {
+      const od = myPicks(ctx);
+      if (od.locked) return;
+      const i = Number(el.dataset.i);
+      if (od.restock) {
+        od.marks = od.marks.includes(i) ? od.marks.filter((x) => x !== i) : od.marks.length < 2 ? [...od.marks, i] : od.marks;
+      } else {
+        const s = CARDS[i].s;
+        od.look[s] = od.look[s] === i ? null : i;
+      }
+      savePicks(ctx); ctx.render();
+      break;
+    }
+    case 'od-restock': { const od = myPicks(ctx); od.restock = true; od.marks = []; ctx.render(); break; }
+    case 'od-restock-cancel': { const od = myPicks(ctx); od.restock = false; od.marks = []; ctx.render(); break; }
+    case 'od-restock-go': {
+      const od = myPicks(ctx);
+      if (!od.marks.length) return;
+      for (const i of od.marks) if (od.look[CARDS[i].s] === i) od.look[CARDS[i].s] = null;
+      const marks = od.marks;
+      od.restock = false; od.marks = []; od.swapAsked = true;
+      savePicks(ctx); ctx.render();
+      await set(ref(db, `private/${code}/guesses/${uid}/swap`), { rid: room.round.rid, cards: marks });
+      break;
+    }
+    case 'od-lock': await lockIn(ctx); break;
+    case 'od-vote': { const od = myPicks(ctx); if (!room.done?.[uid]) { od.vote = el.dataset.look; savePicks(ctx); ctx.render(); } break; }
+    case 'od-vote-go': {
+      const od = myPicks(ctx);
+      if (!od.vote) { ctx.toast('Tap a look first.'); return; }
+      await set(ref(db, `private/${code}/guesses/${uid}/vote`), { rid: room.round.rid, look: od.vote });
+      await set(ref(db, `rooms/${code}/done/${uid}`), true);
+      break;
+    }
+    case 'od-force-vote': busy.delete(`vote-${room.round.rid}`); once(`vote-${room.round.rid}`, () => toVote(ctx)); break;
+    case 'od-force-reveal': busy.delete(`reveal-${room.round.rid}`); once(`reveal-${room.round.rid}`, () => toReveal(ctx)); break;
+    case 'od-next': once(`next-${room.round.rid}`, () => nextRound(ctx)); break;
+    case 'od-again':
+      await remove(ref(db, `private/${code}`));
+      await update(ref(db, `rooms/${code}`), { status: 'lobby', round: null, done: null, dealt: null });
+      break;
+    default: break;
+  }
+}
+
+/* ---------- Clock ---------- */
+
+let clockCtx = null;
+setInterval(() => {
+  const ctx = clockCtx;
+  if (!ctx || ctx.room.status !== 'dress') return;
+  const r = ctx.room.round;
+  const left = Math.max(0, (r.deadline || 0) - Date.now());
+  const total = (ctx.room.settings?.secs || defaultSettings.secs) * 1000;
+  const sec = Math.ceil(left / 1000);
+  const el = document.getElementById('od-clock');
+  if (el) el.textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+  const bar = document.getElementById('od-bar');
+  if (bar) { bar.style.width = `${Math.min(100, (left / total) * 100)}%`; bar.classList.toggle('low', sec <= 10); }
+  if (left <= 0 && hand.val?.rid === r.rid && !ctx.room.done?.[ctx.uid]) lockIn(ctx, true);
+  if (ctx.isHost) hostTick(ctx);
+}, 400);
+
+/* ---------- Screens ---------- */
+
+const slotName = (s) => SLOTS.find((x) => x[0] === s)[1];
+
+function header(ctx, sub) {
+  const { room } = ctx;
+  const rounds = room.settings?.rounds || defaultSettings.rounds;
+  return `<div class="od-head"><div class="od-brand">Dockside <span>Outfit Duel</span></div>
+    <div class="od-meta">${esc(sub || `Round ${room.round?.n || 1} of ${rounds}`)}${room.round?.last && room.status !== 'over' ? ' · double points' : ''} · Code ${esc(ctx.code)}</div></div>`;
+}
+
+function promptCard(room, label) {
+  const [text, vibe] = PROMPTS[room.round.prompt] || ['', []];
+  return `<section class="od-prompt"><p class="od-lab">${esc(label)}</p><h2>${esc(text)}</h2>
+    <div class="od-vibes"><span>The vibe:</span>${vibe.map((v) => `<b>${v}</b>`).join('')}</div></section>`;
+}
+
+function board(cards, labels = true) {
+  const bySlot = Object.fromEntries((cards || []).filter((i) => CARDS[i]).map((i) => [CARDS[i].s, i]));
+  return `<div class="od-board">${SLOTS.map(([s, l]) => (bySlot[s] != null
+    ? `<div class="od-slot full">${art(CARDS[bySlot[s]])}${labels ? `<span>${esc(CARDS[bySlot[s]].n)}</span>` : ''}</div>`
+    : `<div class="od-slot"><span>${l}</span></div>`)).join('')}</div>`;
+}
+
+function waitingOn(ctx, verb) {
+  const { room } = ctx;
+  const done = room.done || {};
+  const list = playersOf(room).filter(([, p]) => p.online);
+  return `<div class="row od-wait" style="gap:8px" aria-label="Who is ready">${list.map(([u, p]) => `
+    <span class="chip" style="${done[u] ? '' : 'border-style:dashed;opacity:.7'}">${token(p.color, 24)}${esc(p.name)}${done[u] ? ' ✓' : ''}<span class="sr-only">${done[u] ? ` has ${verb}` : ' is still going'}</span></span>`).join('')}</div>`;
+}
+
+function dressScreen(ctx) {
+  const { room, uid } = ctx;
+  const r = room.round;
+  const h = watchHand(ctx);
+  const od = myPicks(ctx);
+  const vibe = vibeOf(room);
+  const total = (room.settings?.secs || defaultSettings.secs) * 1000;
+  const left = Math.max(0, (r.deadline || 0) - Date.now());
+  const sec = Math.ceil(left / 1000);
+  const clock = `<div class="od-clockrow"><span class="od-clock" id="od-clock">${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}</span><div class="od-track"><i id="od-bar" class="${sec <= 10 ? 'low' : ''}" style="width:${Math.min(100, (left / total) * 100)}%"></i></div></div>`;
+  const hostBtn = ctx.isHost && Object.keys(room.done || {}).length ? '<div class="row" style="justify-content:center"><button class="btn small" data-action="od-force-vote">Everyone to voting now</button></div>' : '';
+
+  if (room.done?.[uid] || od.locked) {
+    return `${header(ctx)}${promptCard(room, 'Locked in')}${clock}
+      ${board(od.locked || [])}
+      <p class="muted center">Looking sharp. Waiting for the others…</p>${waitingOn(ctx, 'locked in')}${hostBtn}`;
+  }
+  if (!h || h.rid !== r.rid) {
+    return `${header(ctx)}${promptCard(room, 'Get dressed')}<p class="muted center">${h ? 'You joined mid-round. You\'ll be dealt in shortly…' : 'Dealing your cards…'}</p>${waitingOn(ctx, 'locked in')}${hostBtn}`;
+  }
+  const cards = h.cards || [];
+  // Drop picks that a restock took away.
+  for (const s of ORDER) if (od.look[s] != null && !cards.includes(od.look[s])) od.look[s] = null;
+  od.marks = od.marks.filter((i) => cards.includes(i));
+  const worn = new Set(Object.values(od.look).filter((x) => x != null));
+  const full = ORDER.every((s) => od.look[s] != null);
+  const sorted = [...cards].sort((a, b) => ORDER.indexOf(CARDS[a].s) - ORDER.indexOf(CARDS[b].s));
+  const swapUsed = h.swapped || od.swapAsked;
+  return `${header(ctx)}${promptCard(room, `Round ${r.n} · get dressed`)}${clock}
+    ${board(ORDER.map((s) => od.look[s]).filter((x) => x != null))}
+    <h3 class="od-h">${od.restock ? 'Tap up to 2 cards to swap' : 'Your hand'}</h3>
+    <div class="od-hand" role="group" aria-label="Your cards">${sorted.map((i) => { const c = CARDS[i]; const cls = od.restock ? (od.marks.includes(i) ? 'marked' : '') : (worn.has(i) ? 'worn' : '');
+      return `<button type="button" class="od-card ${cls}" data-action="od-card" data-i="${i}" aria-pressed="${od.restock ? od.marks.includes(i) : worn.has(i)}"><span class="sl">${slotName(c.s)}</span>${art(c)}<span class="nm">${esc(c.n)}</span><span class="tg">${c.t.map((t) => (vibe.includes(t) ? `<em>${t}</em>` : t)).join(' · ')}</span></button>`; }).join('')}</div>
+    <div class="od-actions">${od.restock
+      ? `<button class="btn" data-action="od-restock-cancel">Cancel</button><button class="btn od-navy" data-action="od-restock-go" ${od.marks.length ? '' : 'disabled'}>Swap ${od.marks.length || ''} card${od.marks.length === 1 ? '' : 's'}</button>`
+      : `<button class="btn" data-action="od-restock" ${swapUsed ? 'disabled' : ''}>${h.swapped ? 'Swap used' : od.swapAsked ? 'Swapping…' : 'Swap 2 cards'}</button><button class="btn od-red" data-action="od-lock" ${full ? '' : 'disabled'}>${full ? 'Lock in my look' : `Fill ${ORDER.filter((s) => od.look[s] == null).length} more`}</button>`}</div>
+    ${waitingOn(ctx, 'locked in')}${hostBtn}`;
+}
+
+function voteScreen(ctx) {
+  const { room, uid } = ctx;
+  const od = myPicks(ctx);
+  const looks = room.round.looks || [];
+  const mineKey = (od.locked || []).join('.');
+  const voted = room.done?.[uid];
+  const canVote = looks.length > 1;
+  return `${header(ctx)}${promptCard(room, voted ? 'Vote in' : 'Vote for the best look')}
+    <p class="muted" style="margin-top:12px">${voted ? 'Vote counted. Waiting for the others…' : 'Names are hidden. Tap your favorite. You can\'t vote for your own.'}</p>
+    <div class="od-looks">${looks.map((l, k) => { const mine = mineKey && l.cards.join('.') === mineKey; const picked = od.vote === l.id;
+      return `<button type="button" class="od-look ${mine ? 'mine' : ''} ${picked ? 'picked' : ''}" data-action="od-vote" data-look="${l.id}" ${mine || voted ? 'disabled' : ''}>
+        <div class="od-lt"><h4>Look ${LETTERS[k]}</h4>${mine ? '<span class="small">Your look</span>' : picked ? '<span class="od-tag">Your vote</span>' : ''}</div>
+        ${board(l.cards, false)}<ul>${l.cards.map((i) => `<li>${esc(CARDS[i]?.n)}</li>`).join('')}</ul></button>`; }).join('')}</div>
+    ${!voted && canVote ? `<div class="od-actions"><button class="btn od-red" data-action="od-vote-go" ${od.vote ? '' : 'disabled'}>${od.vote ? 'Lock in my vote' : 'Tap a look to vote'}</button></div>` : ''}
+    ${waitingOn(ctx, 'voted')}
+    ${ctx.isHost ? '<div class="row" style="justify-content:center"><button class="btn small" data-action="od-force-reveal">Show results now</button></div>' : ''}`;
+}
+
+function scoreboard(room) {
+  const rows = playersOf(room).map(([u, p]) => ({ u, p, s: room.scores?.[u] || 0 })).sort((a, b) => b.s - a.s);
+  const max = Math.max(1, ...rows.map((r) => r.s));
+  return `<div class="od-scores">${rows.map((r) => `<div>${token(r.p.color, 28)}<b>${esc(r.p.name)}</b><span class="w"><i style="width:${(r.s / max) * 100}%"></i></span><span class="pts">${r.s}</span></div>`).join('')}</div>`;
+}
+
+function revealScreen(ctx) {
+  const { room } = ctx;
+  const r = room.round;
+  const vibe = vibeOf(room);
+  const res = r.results || [];
+  const top = res[0]?.total;
+  const look = (id) => (r.looks || []).find((l) => l.id === id)?.cards || [];
+  return `${header(ctx)}${promptCard(room, `Round ${r.n} results`)}
+    <div class="od-looks">${res.map((x) => { const p = room.players?.[x.uid] || { name: 'Someone', color: 'white' };
+      return `<div class="od-look"><div class="od-lt"><h4>${token(p.color, 22)} ${esc(p.name)}</h4>${x.total === top && top > 0 ? '<span class="od-tag">Best dressed</span>' : ''}</div>
+        ${board(look(x.id), false)}
+        <ul><li>${x.votes} vote${x.votes === 1 ? '' : 's'}${x.voters?.length ? ` from ${x.voters.map((u) => esc(nameOf(room, u))).join(', ')}` : ''}</li><li>${x.m} of 4 pieces fit the vibe (${vibe.join(', ')})</li></ul>
+        <p class="od-pts">+${x.total} points</p></div>`; }).join('')}</div>
+    <h3 class="od-h">Standings</h3>${scoreboard(room)}
+    ${ctx.isHost ? `<div class="od-actions"><button class="btn od-red" data-action="od-next">${r.last ? 'See final standings' : 'Next round'}</button></div>`
+      : `<p class="banner center" style="margin-top:12px">${esc(nameOf(room, room.host))} starts the next round.</p>`}`;
+}
+
+function overScreen(ctx) {
+  const { room } = ctx;
+  const rows = playersOf(room).map(([u, p]) => ({ u, p, s: room.scores?.[u] || 0 })).sort((a, b) => b.s - a.s);
+  const top = rows[0]?.s ?? 0;
+  const winners = rows.filter((x) => x.s === top);
+  const hist = Object.values(room.history || {});
+  return `${header(ctx, 'Game over')}
+    <section class="od-prompt"><p class="od-lab">Best dressed on the floor</p><h2>${winners.map((w) => esc(w.p.name)).join(' and ')} ${winners.length > 1 ? 'win' : 'wins'} with ${top} points</h2></section>
+    <h3 class="od-h">Final standings</h3>${scoreboard(room)}
+    ${hist.length ? `<h3 class="od-h">Winning looks</h3><div class="od-looks">${hist.map((h) => `<div class="od-look"><div class="od-lt"><h4>${token(h.color, 22)} ${esc(h.name)}</h4><span class="small">+${h.total}</span></div><p class="small muted">${esc(PROMPTS[h.prompt]?.[0] || '')}</p>${board(h.cards, false)}</div>`).join('')}</div>` : ''}
+    ${ctx.isHost ? '<div class="od-actions"><button class="btn od-red" data-action="od-again">Play again</button></div>' : `<p class="banner center" style="margin-top:14px">${esc(nameOf(room, room.host))} can start another game.</p>`}
+    <p class="center"><a class="linkish" href="#/">Back to the hub</a></p>`;
+}
+
+export function render(ctx) {
+  clockCtx = ctx;
+  const s = ctx.room.status;
+  let html = '<p class="card">Loading…</p>';
+  if (s === 'dress') html = dressScreen(ctx);
+  else if (s === 'vote') html = voteScreen(ctx);
+  else if (s === 'reveal') html = revealScreen(ctx);
+  else if (s === 'over') html = overScreen(ctx);
+  return `<div class="od">${html}</div>`;
+}

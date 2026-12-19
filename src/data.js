@@ -59,6 +59,11 @@ export const GAMES = [
     blurb: 'Build roads and towns on a cute island. Plays in Claude for now.',
     meta: '2 to 6 players · 60 min', art: 'island', grad: 'linear-gradient(135deg, #3fd0c2 0%, #12a39a 45%, #0b6f74 100%)',
   },
+  {
+    id: 'outfitduel', name: 'Outfit Duel', ready: true,
+    blurb: 'Build a look from your hand of clothing cards for a styling prompt. Everyone votes for the best fit.',
+    meta: '2 to 10 players · 2 min a round', art: 'hanger', grad: 'linear-gradient(135deg, #2b4a85 0%, #14284b 55%, #0c1830 100%)',
+  },
   { id: 'lighthouse', name: 'Lighthouse Night', ready: false, blurb: 'Team up to guide boats home through a storm.', meta: 'Coming soon', art: 'lighthouse', grad: 'linear-gradient(135deg, #e8a93a, #a4600f)' },
   { id: 'dontsay', name: "Don't Say It", ready: true, blurb: 'Get your team to guess the word without saying the banned ones. Over 2,000 words.', meta: '4 to 12 players · 20 min', art: 'buzzer', grad: 'linear-gradient(135deg, #ef7a5a, #a8392a)' },
 ];
