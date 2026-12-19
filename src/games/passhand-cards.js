@@ -57,7 +57,25 @@ export function cardName(c) {
   return KINDS[c.k]?.name || c.k;
 }
 
+/* ---------- The rule menu ---------- */
+
+// Every kind of card has three ways to score (a, b, c). Each game shuffles a
+// fresh mix (the "menu"), so games don't all play the same. 'a' everywhere is
+// the classic game. The key always follows the chest's rule.
+export const MENU_SLOTS = ['gem', 'map', 'chest', 'coin', 'lantern', 'mirror', 'crown'];
+export const CLASSIC_MENU = Object.fromEntries(MENU_SLOTS.map((k) => [k, 'a']));
+// A random mix with at least two twists, so a shuffled game always feels new.
+export function randomMenu(rand = Math.random) {
+  for (;;) {
+    const m = Object.fromEntries(MENU_SLOTS.map((k) => [k, 'abc'[Math.floor(rand() * 3)]]));
+    if (Object.values(m).filter((v) => v !== 'a').length >= 2) return m;
+  }
+}
+export const menuOf = (room) => ({ ...CLASSIC_MENU, ...(room?.menu || {}) });
+
 /* ---------- Scoring ---------- */
+
+const TRI = [0, 1, 3, 6, 10, 15];
 
 function gemPoints(counts) {
   const c = [...counts];
@@ -73,62 +91,108 @@ function gemPoints(counts) {
   return { pts, sets };
 }
 
-// Score one round's cabinet. Mirrors are placed wherever they score most.
-export function scoreCabinet(cards = []) {
+const GEM_RULES = {
+  a: (g) => gemPoints(g).pts, // sets of different colors: 1, 3, 7, 12
+  b: (g) => g.reduce((s, n) => s + Math.floor(n / 4) * 10 + TRI[n % 4], 0), // same color: 1, 3, 6, 10
+  c: (g) => { const t = g.reduce((a, b) => a + b, 0); const m = Math.max(0, ...g); return 3 * m + (t - m); }, // favorite color 3 each, rest 1
+};
+const MAP_RULES = {
+  a: (w, e) => Math.min(w, e) * MAP_PAIR,
+  b: (w, e) => { const p = Math.min(w, e); return 2 * p * (p + 1); }, // 4, then 8, then 12...
+  c: (w, e) => Math.min(w, e) * 9 - 2 * Math.abs(w - e), // pair 9, lone half -2
+};
+const CHEST_RULES = {
+  a: (ch, k) => { const o = Math.min(ch, k); return { pts: o * CHEST_OPEN + (ch - o) * CHEST_LOCKED + (k - o) * SPARE_KEY, locked: ch - o }; },
+  b: (ch, k) => { const o = Math.min(ch, k); return { pts: (o ? 12 + (o - 1) * 6 : 0) - 3 * (ch - o), locked: ch - o }; },
+  c: (ch, k) => ({ pts: ch * 2 * Math.min(k, 4), locked: 0 }), // each chest 2 per key you hold, up to 8
+};
+const COIN_RULES = {
+  a: () => 0,
+  b: (byV) => 4 * Math.min(byV[1], byV[2], byV[3]), // +4 for each 1-2-3 run
+  c: (byV) => 5 * (Math.floor(byV[1] / 3) + Math.floor(byV[2] / 3) + Math.floor(byV[3] / 3)), // +5 per three of a number
+};
+const LANTERN_RULES = {
+  a: (L, x) => L * Math.min(x.kinds, LANTERN_MAX),
+  b: (L) => (L <= 5 ? TRI[L] : 15 + (L - 5) * 5),
+  c: (L, x) => L * Math.min(2 * x.gems, 8),
+};
+// What a mirror can stand in for, by rule. 'b' doesn't stand in: it triples the next coin.
+const MIRROR_OPTS = { a: ['g0', 'g1', 'g2', 'g3', 'W', 'E'], b: [], c: ['chest', 'key'] };
+
+// Score one round's cabinet under a menu. Mirrors go wherever they score most.
+export function scoreCabinet(cards = [], menu = CLASSIC_MENU) {
+  const m = { ...CLASSIC_MENU, ...menu };
   const n = (k) => cards.filter((c) => c.k === k).length;
-  const gems = GEM_COLORS.map((g) => cards.filter((c) => c.k === 'gem' && c.v === g.id).length);
-  let W = cards.filter((c) => c.k === 'map' && c.v === 'W').length;
-  let E = cards.filter((c) => c.k === 'map' && c.v === 'E').length;
+  const gems0 = GEM_COLORS.map((g) => cards.filter((c) => c.k === 'gem' && c.v === g.id).length);
+  const W0 = cards.filter((c) => c.k === 'map' && c.v === 'W').length;
+  const E0 = cards.filter((c) => c.k === 'map' && c.v === 'E').length;
   const mirrors = n('mirror');
-
-  // Try every way to place the mirrors (6 choices each, at most a handful of mirrors).
-  let best = null;
-  const opts = mirrors > 0 ? 6 ** Math.min(mirrors, 5) : 1;
-  for (let m = 0; m < opts; m++) {
-    const g = [...gems];
-    let w = W; let e = E;
-    let x = m;
-    for (let i = 0; i < Math.min(mirrors, 5); i++) {
-      const o = x % 6; x = Math.floor(x / 6);
-      if (o < 4) g[o]++; else if (o === 4) w++; else e++;
-    }
-    const gp = gemPoints(g);
-    const pairs = Math.min(w, e);
-    const total = gp.pts + pairs * MAP_PAIR;
-    if (!best || total > best.total) best = { total, gem: gp, pairs };
-  }
-
-  const keys = n('key');
-  const chests = n('chest');
-  const opened = Math.min(keys, chests);
-  const chestPts = opened * CHEST_OPEN + (chests - opened) * CHEST_LOCKED + (keys - opened) * SPARE_KEY;
-  const coinPts = cards.filter((c) => c.k === 'coin').reduce((s, c) => s + (Number(c.v) || 0), 0);
+  const lanterns = n('lantern');
   const kinds = new Set(cards.map((c) => c.k).filter((k) => k !== 'lantern')).size;
-  const lanternEach = Math.min(kinds, LANTERN_MAX);
-  const lanternPts = n('lantern') * lanternEach;
 
-  const parts = {
-    gems: best.gem.pts,
-    maps: best.pairs * MAP_PAIR,
-    chests: chestPts,
-    coins: coinPts,
-    lanterns: lanternPts,
-  };
+  // Coins, in the order they were snagged. A waiting 'b' mirror triples the next coin.
+  const byV = { 1: 0, 2: 0, 3: 0 };
+  let coinPts = 0;
+  let waiting = 0;
+  for (const c of cards) {
+    if (c.k === 'mirror' && m.mirror === 'b') waiting++;
+    if (c.k !== 'coin') continue;
+    const v = Number(c.v) || 0;
+    byV[v] = (byV[v] || 0) + 1;
+    if (waiting) { coinPts += v * 3; waiting--; } else coinPts += v;
+  }
+  coinPts += COIN_RULES[m.coin](byV);
+
+  const opts = MIRROR_OPTS[m.mirror];
+  const used = opts.length ? Math.min(mirrors, 5) : 0;
+  let best = null;
+  for (let x = 0; x < (used ? opts.length ** used : 1); x++) {
+    const g = [...gems0];
+    let w = W0; let e = E0; let ch = n('chest'); let k = n('key');
+    let y = x;
+    for (let i = 0; i < used; i++) {
+      const o = opts[y % opts.length]; y = Math.floor(y / opts.length);
+      if (o[0] === 'g') g[Number(o[1])]++; else if (o === 'W') w++; else if (o === 'E') e++; else if (o === 'chest') ch++; else k++;
+    }
+    const chest = CHEST_RULES[m.chest](ch, k);
+    const parts = {
+      gems: GEM_RULES[m.gem](g),
+      maps: MAP_RULES[m.map](w, e),
+      chests: chest.pts,
+      lanterns: LANTERN_RULES[m.lantern](lanterns, { kinds, gems: g.reduce((a, b) => a + b, 0) }),
+    };
+    const sum = parts.gems + parts.maps + parts.chests + parts.lanterns;
+    if (!best || sum > best.sum) best = { sum, parts, locked: chest.locked };
+  }
+  const parts = { ...best.parts, coins: coinPts };
   return {
-    ...parts,
-    total: Object.values(parts).reduce((a, b) => a + b, 0),
-    gemSets: best.gem.sets,
-    mapPairs: best.pairs,
-    opened, locked: chests - opened, spareKeys: keys - opened,
-    lanternEach, crowns: n('crown'),
+    gems: parts.gems, maps: parts.maps, chests: parts.chests, coins: parts.coins, lanterns: parts.lanterns,
+    total: parts.gems + parts.maps + parts.chests + parts.coins + parts.lanterns,
+    locked: best.locked, crowns: n('crown'),
   };
 }
 
-// End of game: most crowns +9, second most +4. Ties share (rounded down).
-export function crownBonus(crowns) {
+// End of game crown payout, by rule.
+//   a: most +9, second +4 (ties share, rounded down)
+//   b: most +6, fewest -6 (ties share the bonus; if everyone ties, nothing)
+//   c: every crown is worth 3
+export function crownBonus(crowns, menu = CLASSIC_MENU) {
+  const rule = { ...CLASSIC_MENU, ...menu }.crown;
   const out = {};
-  const entries = Object.entries(crowns).filter(([, c]) => c > 0);
-  for (const [u] of Object.entries(crowns)) out[u] = 0;
+  for (const u of Object.keys(crowns)) out[u] = 0;
+  const all = Object.entries(crowns);
+  if (rule === 'c') { for (const [u, c] of all) out[u] = 3 * (c || 0); return out; }
+  if (rule === 'b') {
+    const vals = all.map(([, c]) => c || 0);
+    const hi = Math.max(...vals); const lo = Math.min(...vals);
+    if (!all.length || hi === lo) return out;
+    const top = all.filter(([, c]) => (c || 0) === hi);
+    const bottom = all.filter(([, c]) => (c || 0) === lo);
+    for (const [u] of top) out[u] = Math.floor(6 / top.length);
+    for (const [u] of bottom) out[u] = -6;
+    return out;
+  }
+  const entries = all.filter(([, c]) => c > 0);
   if (!entries.length) return out;
   const vals = [...new Set(entries.map(([, c]) => c))].sort((a, b) => b - a);
   const first = entries.filter(([, c]) => c === vals[0]);
