@@ -48,6 +48,18 @@ function topShape({ neck = 78, sl = 'long', hem = 208, w = 0 } = {}) {
 }
 const pantShape = ({ hem = 396, out = 78, inn = 97, flare = 0 }) => sym([['M', 100, 196], ['L', 71, 196], ['Q', 67, 212, 68, 226], ['Q', out - 4 - flare, 300, out, hem], ['L', inn, hem], ['Q', inn + 1, Math.min(300, (hem + 236) / 2), 100, 236]]);
 const skirtShape = (hem, out) => sym([['M', 100, 196], ['L', 72, 196], ['Q', 66, 226, out, hem], ['Q', 80, hem + 5, 100, hem + 5]]);
+function dressShape({ neck = 78, sl = 'none', hem = 300, out = 66, w = 0 } = {}) {
+  const h = [['M', 100, neck], neck > 86 ? ['L', 90, 72] : ['Q', 94, 77, 90, 72]];
+  if (sl === 'none') h.push(['L', 82, 72], ['Q', 72, 92, 68, 114]);
+  else if (sl === 'strap') h.push(['L', 86, 92], ['Q', 72, 96, 68, 114]);
+  else {
+    h.push(['L', 63 - w, 82]);
+    if (sl === 'long') h.push(['Q', 52 - w, 86, 50 - w, 108], ['L', 44 - w, 160], ['L', 39 - w, 225], ['L', 56, 228], ['L', 61, 164], ['L', 67, 118]);
+    else h.push(['Q', 53 - w, 86, 51 - w, 104], ['L', 46 - w, 132], ['L', 62, 135], ['L', 67, 118]);
+  }
+  h.push(['Q', 64, 150, 74, 172], ['Q', 67, 190, 68, 210], ['Q', out + 3, (210 + hem) / 2, out, hem], ['Q', 84, hem + 5, 100, hem + 5]);
+  return sym(h);
+}
 const SHOE = {
   low: 'M80 402 Q80 394 89 394 Q98 394 98 402 L99 414 Q89 421 79 414 Z',
   big: 'M77 400 Q78 391 89 391 Q100 391 101 400 L102 416 Q89 424 76 416 Z',
@@ -80,7 +92,7 @@ const FOLD_SLEEVE = both('M50 150 Q54 156 52 166 M46 198 Q50 202 48 212');
 const TOPS = [
   { id: 'tee', n: 'tee', t: ['Street', 'Cozy'], cws: [cw('White', C.white), cw('Black', C.black), cw('Heather', C.heather), cw('Navy', C.navy), cw('Mustard', C.mustard), cw('Red and white striped', C.white, C.red, 'stripe', 'Preppy')],
     d: (f) => f.fab(topShape({ sl: 'short' })) + det('M90 72 Q100 84 110 72', f.dark, 2.2, 0.8) + det(FOLD_TOP, f.dark, 1, 0.3) },
-  { id: 'tank', n: 'tank top', t: ['Sporty', 'Street'], cws: [cw('White', C.white), cw('Black', C.black), cw('Red', C.red)],
+  { id: 'tank', x: 'm', n: 'tank top', t: ['Sporty', 'Street'], cws: [cw('White', C.white), cw('Black', C.black), cw('Red', C.red)],
     d: (f) => f.fab(topShape({ sl: 'none', neck: 94 })) + det('M90 72 Q92 90 100 94 Q108 90 110 72', f.dark, 2, 0.6) },
   { id: 'polo', n: 'polo', t: ['Preppy', 'Sporty'], cws: [cw('Navy', C.navy), cw('Pink', C.pink), cw('White', C.white), cw('Forest', C.forest), cw('Sky blue', C.sky)],
     d: (f) => f.fab(topShape({ sl: 'short' })) + f.fill(both('M90 71 L100 84 L95 93 L85 78 Z'), shade(f.c, 0.08)) + det('M100 84 L100 110', f.dark, 1.4, 0.8) + btns([94, 104], f.dark) + det(both('M47 128 L62 131'), f.dark, 2, 0.5) },
@@ -98,12 +110,32 @@ const TOPS = [
     d: (f) => f.fab(topShape({ sl: 'long', neck: 120, w: 2 })) + det('M90 72 L100 120 L110 72', f.dark, 3, 0.5) + det('M100 120 L100 210', f.dark, 1.6, 0.7) + btns([132, 152, 172, 192], shade(f.c, -0.4)) + det('M70 202 Q100 210 130 202', f.dark, 3, 0.4) + det('M76 164 L90 164 L90 178 L76 178 Z', f.dark, 1.2, 0.5) },
   { id: 'turtle', n: 'turtleneck', t: ['Classy', 'Cozy'], cws: [cw('Black', C.black), cw('Camel', C.camel), cw('Cream', C.cream), cw('Burgundy', C.burgundy)],
     d: (f) => f.fab(topShape({ sl: 'long' })) + f.fill('M89 56 L111 56 L112 76 Q100 81 88 76 Z', shade(f.c, -0.05)) + det('M93 58 L93 76 M98 58 L98 78 M103 58 L103 78 M108 58 L108 76', f.dark, 1, 0.4) + det(FOLD_TOP, f.dark, 1, 0.3) },
-  { id: 'camp', n: 'print camp shirt', t: ['Loud'], cws: [cw('Teal floral', C.teal, C.mustard, 'floral'), cw('Cream and rust floral', C.cream, C.rust, 'floral'), cw('Black and red floral', C.black, C.red, 'floral')],
+  { id: 'camp', x: 'm', n: 'print camp shirt', t: ['Loud'], cws: [cw('Teal floral', C.teal, C.mustard, 'floral'), cw('Cream and rust floral', C.cream, C.rust, 'floral'), cw('Black and red floral', C.black, C.red, 'floral')],
     d: (f) => f.fab(topShape({ sl: 'short', neck: 104, w: 2 })) + f.fill(both('M90 71 L100 104 L92 96 L82 80 Z'), shade(f.c, -0.08)) + det('M100 104 L100 210', f.dark, 1.2, 0.6) + btns([128, 156, 184], f.dark) },
   { id: 'varsity', n: 'varsity jacket', t: ['Sporty', 'Street'], cws: [cw('Red and cream', C.red, C.cream), cw('Navy and cream', C.navy, C.cream), cw('Forest and cream', C.forest, C.cream)],
     d: (f) => f.fab(topShape({ sl: 'long', w: 3, hem: 212 })) + f.fill(both('M63 82 Q52 86 50 108 L44 160 L39 225 L56 228 L61 164 L67 118 Q66 96 63 82 Z'), f.c2) + det('M90 72 Q100 84 110 72', f.c2, 3, 1) + det('M70 206 Q100 214 130 206', f.c2, 3, 1) + det(both('M39 220 L56 223'), f.c, 2.6, 0.9) + det('M100 84 L100 210', f.dark, 1.2, 0.7) + btns([110, 135, 160, 185], f.c2, 103) + `<text x="78" y="128" font-family="Georgia,serif" font-size="18" font-weight="700" fill="${f.c2}">D</text>` },
-  { id: 'sequin', n: 'sequin top', t: ['Loud', 'Classy'], cws: [cw('Silver', C.silver, C.white, 'sequin'), cw('Gold', C.gold, '#fff3c4', 'sequin'), cw('Hot pink', C.hot, '#ffd0e4', 'sequin')],
+  { id: 'sequin', x: 'w', n: 'sequin top', t: ['Loud', 'Classy'], cws: [cw('Silver', C.silver, C.white, 'sequin'), cw('Gold', C.gold, '#fff3c4', 'sequin'), cw('Hot pink', C.hot, '#ffd0e4', 'sequin')],
     d: (f) => f.fab(topShape({ sl: 'none', neck: 90, hem: 200 })) },
+  { id: 'blouse', x: 'w', n: 'bow blouse', t: ['Classy', 'Preppy'], cws: [cw('Ivory', '#f6f0e4'), cw('Blush', '#efc6c4'), cw('Black', C.black), cw('Navy dot', C.navy, C.white, 'dot')],
+    d: (f) => f.fab(topShape({ sl: 'long', neck: 98, w: 3 })) + f.fill('M94 80 Q86 74 88 84 Q92 88 100 84 Q108 88 112 84 Q114 74 106 80 Q100 76 94 80 Z', shade(f.c, -0.06)) + f.fill('M98 84 L92 112 L97 110 L100 88 L103 110 L108 112 L102 84 Z', f.c) + det(both('M40 214 Q48 220 56 216'), f.dark, 1.2, 0.5) + det(FOLD_SLEEVE, f.dark, 1, 0.35) },
+  { id: 'cami', x: 'w', n: 'silk camisole', t: ['Classy', 'Street'], cws: [cw('Black', C.black, '#4b4c55', 'shine'), cw('Ivory', '#f3ead8', '#ffffff', 'shine'), cw('Red', C.red, '#e2606b', 'shine')],
+    d: (f) => f.fab(topShape({ sl: 'none', neck: 100, hem: 200 }).replace('L90 72', 'L86 94').replace('L81 72', 'L86 94').replace(/L110 72|L119 72/g, 'L114 94')) + det(both('M86 94 L88 72'), f.dark, 1.2, 0.9) },
+  { id: 'knit', x: 'w', n: 'fitted knit top', t: ['Classy', 'Cozy'], cws: [cw('Black', C.black), cw('White', C.white), cw('Mauve', '#a77d8c'), cw('Sage', C.sage), cw('Breton striped', C.white, C.navy, 'stripe', 'Preppy')],
+    d: (f) => f.fab(topShape({ sl: 'short', neck: 90, hem: 204 })) + det('M90 72 Q100 92 110 72', f.dark, 1.6, 0.7) },
+  { id: 'crop', x: 'w', n: 'cropped cardigan', t: ['Preppy', 'Cozy'], cws: [cw('Cream', C.cream), cw('Pink', C.pink), cw('Lilac', C.lilac), cw('Navy', C.navy)],
+    d: (f) => f.fab(topShape({ sl: 'long', neck: 92, hem: 184, w: 2 })) + det('M100 92 L100 186', f.dark, 1.4, 0.7) + btns([104, 122, 140, 158, 176], '#f7f1e4') + det('M71 180 Q100 188 129 180', f.dark, 3, 0.4) },
+  { id: 'sheath', x: 'w', dress: true, n: 'sheath dress', t: ['Classy'], cws: [cw('Black', C.black), cw('Red', C.red, null, null, 'Loud'), cw('Navy', C.navy), cw('Emerald', C.emerald)],
+    d: (f) => f.fab(dressShape({ hem: 300, out: 72 })) + det('M88 74 Q100 80 112 74', f.dark, 1.4, 0.6) + det('M80 172 Q100 176 120 172', f.dark, 1, 0.35) + det('M100 280 L100 304', f.dark, 1.2, 0.5) },
+  { id: 'slip', x: 'w', dress: true, n: 'satin slip dress', t: ['Classy', 'Loud'], cws: [cw('Champagne', '#d8c39a', '#f4e8cc', 'shine'), cw('Black', C.black, '#4b4c55', 'shine'), cw('Sage', C.sage, '#c8ddd2', 'shine')],
+    d: (f) => f.fab(dressShape({ sl: 'strap', neck: 100, hem: 346, out: 64 })) + det(both('M86 92 L88 72'), f.dark, 1.2, 0.9) + det('M100 100 Q96 140 100 172', f.dark, 1, 0.3) },
+  { id: 'sundress', x: 'w', dress: true, n: 'sundress', t: ['Cozy', 'Preppy'], cws: [cw('Yellow floral', '#f3d36b', '#ffffff', 'floral'), cw('Blue gingham', C.white, C.cobalt, 'check'), cw('Red floral', C.red, '#ffffff', 'floral', 'Loud')],
+    d: (f) => f.fab(dressShape({ neck: 94, hem: 296, out: 54 })) + det('M76 172 Q100 178 124 172', f.dark, 1.4, 0.6) + det('M84 180 L74 296 M100 180 L100 300 M116 180 L126 296', f.dark, 1, 0.25) },
+  { id: 'sweaterdress', x: 'w', dress: true, n: 'sweater dress', t: ['Cozy', 'Classy'], cws: [cw('Oatmeal', '#d9ccb4', shade('#d9ccb4', -0.12), 'cable'), cw('Grey', C.grey, shade(C.grey, 0.15), 'cable'), cw('Burgundy', C.burgundy, shade(C.burgundy, 0.15), 'cable')],
+    d: (f) => f.fab(dressShape({ sl: 'long', hem: 292, out: 72, w: 2 })) + det('M90 72 Q100 84 110 72', f.dark, 3, 0.6) + det(both('M39 218 L56 221'), f.dark, 3, 0.45) },
+  { id: 'tennisdress', x: 'w', dress: true, n: 'tennis dress', t: ['Sporty', 'Preppy'], cws: [cw('White', C.white), cw('Navy', C.navy), cw('Mint', '#a9dcc6')],
+    d: (f) => f.fab(dressShape({ neck: 92, hem: 262, out: 58 })) + det('M90 72 L100 92 L110 72', C.red, 1.6, 0.9) + det('M76 210 L66 262 M88 210 L84 266 M100 210 L100 267 M112 210 L116 266 M124 210 L134 262', f.dark, 1, 0.4) },
+  { id: 'sequindress', x: 'w', dress: true, n: 'sequin mini dress', t: ['Loud'], cws: [cw('Silver', C.silver, C.white, 'sequin'), cw('Gold', C.gold, '#fff3c4', 'sequin'), cw('Black', C.black, '#8a8c96', 'sequin')],
+    d: (f) => f.fab(dressShape({ sl: 'strap', neck: 96, hem: 256, out: 68 })) + det(both('M86 92 L88 72'), f.dark, 1.2, 0.9) },
 ];
 
 const BOTTOMS = [
@@ -113,7 +145,7 @@ const BOTTOMS = [
     d: (f) => f.fab(pantShape({ hem: 394, out: 81, inn: 96 })) + det('M71 204 L129 204 M100 204 L100 232', C.gold, 1, 0.8) + det(both('M73 208 Q80 218 88 206'), C.gold, 1, 0.8) + det(both('M80 300 Q88 304 96 300'), C.white, 1, 0.25) },
   { id: 'wide', n: 'wide-leg trousers', t: ['Classy', 'Cozy'], cws: [cw('Cream', C.cream), cw('Black', C.black), cw('Camel', C.camel), cw('Navy pinstripe', C.navy, C.heather, 'pin')],
     d: (f) => f.fab(pantShape({ hem: 404, out: 64, inn: 99, flare: 6 })) + det('M71 204 L129 204', f.dark, 1.2, 0.6) + det(both('M84 214 L82 400'), f.dark, 1, 0.35) },
-  { id: 'suit', n: 'suit trousers', t: ['Classy'], cws: [cw('Charcoal', C.charcoal), cw('Navy', C.navy), cw('Black', C.black)],
+  { id: 'suit', x: 'm', n: 'suit trousers', t: ['Classy'], cws: [cw('Charcoal', C.charcoal), cw('Navy', C.navy), cw('Black', C.black)],
     d: (f) => f.fab(pantShape({ hem: 398, out: 79, inn: 97 })) + det('M71 204 L129 204 M100 204 L100 230', f.dark, 1.2, 0.6) + det(both('M87 214 L88 396'), shade(f.c, 0.3), 1, 0.5) },
   { id: 'joggers', n: 'joggers', t: ['Cozy', 'Sporty'], cws: [cw('Grey', C.grey), cw('Black', C.black), cw('Navy', C.navy), cw('Olive', C.olive)],
     d: (f) => f.fab(pantShape({ hem: 386, out: 81, inn: 95 })) + f.fill(both('M81 378 L95 378 L95 388 L81 388 Z'), shade(f.c, -0.12)) + det('M71 202 L129 202', f.dark, 3, 0.5) + det('M96 202 L94 216 M104 202 L106 216', C.white, 1.3, 0.9) },
@@ -121,14 +153,18 @@ const BOTTOMS = [
     d: (f) => f.fab(pantShape({ hem: 396, out: 79, inn: 96 })) + det(both('M69 212 Q72 300 80 394'), f.c2, 3, 1) + det('M71 202 L129 202', f.dark, 3, 0.5) },
   { id: 'shorts', n: 'shorts', t: ['Preppy'], cws: [cw('Khaki', C.khaki), cw('Salmon', C.salmon, null, null, 'Loud'), cw('Navy', C.navy), cw('Seersucker', C.white, C.light, 'pin'), cw('White', C.white)],
     d: (f) => f.fab(pantShape({ hem: 262, out: 70, inn: 98 })) + det('M71 204 L129 204 M100 204 L100 230', f.dark, 1.2, 0.6) + det(both('M71 256 L97 256'), f.dark, 1, 0.4) },
-  { id: 'cargo', n: 'cargo shorts', t: ['Street'], cws: [cw('Olive', C.olive), cw('Khaki', C.khaki), cw('Black', C.black)],
+  { id: 'cargo', x: 'm', n: 'cargo shorts', t: ['Street'], cws: [cw('Olive', C.olive), cw('Khaki', C.khaki), cw('Black', C.black)],
     d: (f) => f.fab(pantShape({ hem: 270, out: 68, inn: 98 })) + det('M71 204 L129 204', f.dark, 1.2, 0.6) + f.fill(both('M67 228 L80 228 L80 250 L67 250 Z'), shade(f.c, -0.08)) + det(both('M67 228 L80 228 L80 250 L67 250 Z M67 234 L80 234'), f.dark, 1, 0.6) },
   { id: 'leather', n: 'leather pants', t: ['Loud', 'Street'], cws: [cw('Black', C.black, '#5b6070', 'shine'), cw('Chocolate', C.choc, '#9a7158', 'shine'), cw('Burgundy', C.burgundy, '#a9566c', 'shine')],
     d: (f) => f.fab(pantShape({ hem: 394, out: 81, inn: 96 })) + det('M71 204 L129 204', f.dark, 1.2, 0.6) },
-  { id: 'mini', n: 'pleated mini skirt', t: ['Preppy', 'Sporty'], cws: [cw('White', C.white), cw('Navy', C.navy), cw('Red tartan', C.red, C.navy, 'plaid', 'Loud')],
+  { id: 'mini', x: 'w', n: 'pleated mini skirt', t: ['Preppy', 'Sporty'], cws: [cw('White', C.white), cw('Navy', C.navy), cw('Red tartan', C.red, C.navy, 'plaid', 'Loud')],
     d: (f) => f.fab(skirtShape(262, 62)) + det('M72 204 L128 204', f.dark, 1.2, 0.6) + det('M82 206 L76 266 M91 206 L88 267 M100 206 L100 267 M109 206 L112 267 M118 206 L124 266', f.dark, 1, 0.45) },
-  { id: 'midi', n: 'midi skirt', t: ['Classy'], cws: [cw('Camel', C.camel), cw('Black', C.black), cw('Emerald', C.emerald), cw('Sky blue', C.sky)],
+  { id: 'midi', x: 'w', n: 'midi skirt', t: ['Classy'], cws: [cw('Camel', C.camel), cw('Black', C.black), cw('Emerald', C.emerald), cw('Sky blue', C.sky)],
     d: (f) => f.fab(skirtShape(332, 56)) + det('M72 204 L128 204', f.dark, 1.2, 0.6) + det('M84 208 L74 336 M92 208 L88 337 M100 208 L100 338 M108 208 L112 337 M116 208 L126 336', f.dark, 1, 0.35) },
+  { id: 'leggings', x: 'w', n: 'leggings', t: ['Sporty', 'Cozy'], cws: [cw('Black', C.black), cw('Charcoal', C.charcoal), cw('Navy', C.navy)],
+    d: (f) => f.fab(pantShape({ hem: 392, out: 83, inn: 96 })) + det('M71 202 L129 202', f.dark, 2.4, 0.5) },
+  { id: 'denimskirt', x: 'w', n: 'denim skirt', t: ['Street', 'Cozy'], cws: [cw('Mid-wash', C.denim), cw('Light-wash', C.light), cw('Black', C.black)],
+    d: (f) => f.fab(skirtShape(256, 66)) + det('M72 204 L128 204 M100 204 L100 262', C.gold, 1, 0.85) + det(both('M74 210 Q82 218 90 206'), C.gold, 1, 0.8) },
 ];
 
 const shoe = (d) => both(d);
@@ -149,14 +185,20 @@ const SHOES = [
     d: (f) => f.fab(shoe('M79 334 L98 334 L98 400 Q101 410 93 423 Q84 421 79 414 Z')) + det(both('M83 344 Q89 360 85 376 M94 344 Q88 360 92 376'), f.c2, 1.2, 0.9) },
   { id: 'duck', n: 'duck boots', t: ['Preppy', 'Cozy'], cws: [cw('Tan and olive', C.tan, C.olive), cw('Navy and brown', C.navy, C.choc)],
     d: (f) => f.fab(shoe('M80 370 L97 370 L98 402 L99 414 Q89 421 79 414 Z')) + f.fill(shoe('M80 396 Q89 392 98 396 L99 414 Q89 421 79 414 Z'), f.c2) + det(both('M83 376 L94 376 M83 382 L94 382 M83 388 L94 388'), C.cream, 1, 0.9) },
-  { id: 'sandal', n: 'socks with sandals', t: ['Loud', 'Cozy'], cws: [cw('Black', C.black, C.white), cw('Tan', C.tan, C.red)],
+  { id: 'sandal', x: 'm', n: 'socks with sandals', t: ['Loud', 'Cozy'], cws: [cw('Black', C.black, C.white), cw('Tan', C.tan, C.red)],
     d: (f) => f.fill(shoe('M82 370 L96 370 L97 406 Q89 414 81 406 Z'), f.c2) + det(both('M82 376 L96 376'), f.c2 === C.white ? C.red : C.white, 2, 1) + det(both('M79 414 Q89 421 99 414'), f.c, 3.6, 1) + det(both('M81 403 L97 403'), f.c, 3, 1) },
   { id: 'slipper', n: 'fuzzy slippers', t: ['Cozy'], cws: [cw('Pink', C.pink), cw('Cream', C.cream)],
     d: (f) => f.fab(shoe(SHOE.big)) + det(both('M78 398 Q89 388 100 398'), C.white, 4, 0.9) },
-  { id: 'pump', n: 'pointed pumps', t: ['Classy'], cws: [cw('Black', C.black), cw('Nude', '#d9b49a'), cw('Red', C.red, null, null, 'Loud')],
+  { id: 'pump', x: 'w', n: 'pointed pumps', t: ['Classy'], cws: [cw('Black', C.black), cw('Nude', '#d9b49a'), cw('Red', C.red, null, null, 'Loud')],
     d: (f) => f.fab(shoe(SHOE.pump)) + det(both('M80 414 Q89 419 98 414'), f.dark, 1.6, 0.8) },
-  { id: 'derby', n: 'dress shoes', t: ['Classy'], cws: [cw('Black', C.black), cw('Chocolate', C.choc)],
+  { id: 'derby', x: 'm', n: 'dress shoes', t: ['Classy'], cws: [cw('Black', C.black), cw('Chocolate', C.choc)],
     d: (f) => f.fab(shoe(SHOE.low)) + det(both('M81 405 Q89 401 97 405'), f.dark, 1.2, 0.8) + det(both('M84 399 L92 397'), C.white, 1.6, 0.45) },
+  { id: 'flats', x: 'w', n: 'ballet flats', t: ['Classy', 'Preppy'], cws: [cw('Black', C.black), cw('Blush', '#e8b7b0'), cw('Red', C.red)],
+    d: (f) => f.fab(shoe('M82 406 Q82 400 89 400 Q96 400 96 406 L97 414 Q89 419 81 414 Z')) + det(both('M86 403 L92 403'), shade(f.c, -0.35), 2, 0.9) },
+  { id: 'kneeboot', x: 'w', n: 'knee-high boots', t: ['Classy', 'Street'], cws: [cw('Black', C.black), cw('Cognac', '#9a5a2c')],
+    d: (f) => f.fab(shoe('M78 300 L98 300 L98 404 L99 414 Q89 421 79 414 Z')) + det(both('M79 306 L98 306'), f.dark, 1.2, 0.5) },
+  { id: 'strappy', x: 'w', n: 'strappy heels', t: ['Classy', 'Loud'], cws: [cw('Gold', C.gold), cw('Black', C.black), cw('Silver', C.silver)],
+    d: (f) => det(both('M81 414 Q89 419 97 414'), f.c, 2.6, 1) + det(both('M83 402 L95 402 M84 408 L94 408 M84 394 L94 394'), f.c, 1.6, 1) },
 ];
 
 const EXTRAS = [
@@ -176,7 +218,7 @@ const EXTRAS = [
     d: (f) => f.fab('M88 68 Q100 80 112 68 L113 75 Q100 88 87 75 Z') + f.fab('M97 80 L90 100 L100 94 L110 100 L103 80 Z') },
   { id: 'knitscarf', n: 'knit scarf', t: ['Cozy'], v: 'neck', L: 8, cws: [cw('Cream', C.cream), cw('Red', C.red), cw('Tartan', C.navy, C.forest, 'plaid')],
     d: (f) => f.fab('M85 66 Q100 82 115 66 L117 80 Q100 95 83 80 Z') + f.fab('M93 84 L88 152 L102 152 L104 88 Z') + det('M89 152 L88 158 M93 152 L93 158 M97 152 L97 158 M101 152 L102 158', f.c, 1.4, 1) },
-  { id: 'pearls', n: 'pearl necklace', t: ['Classy', 'Preppy'], v: 'neck', L: 8, cws: [cw('White', '#f5f1e6'), cw('Pink', '#f3d9dc')],
+  { id: 'pearls', x: 'w', n: 'pearl necklace', t: ['Classy', 'Preppy'], v: 'neck', L: 8, cws: [cw('White', '#f5f1e6'), cw('Pink', '#f3d9dc')],
     d: (f) => Array.from({ length: 15 }, (_, i) => { const a = Math.PI * (0.1 + (0.8 * i) / 14); return `<circle cx="${(100 - 13 * Math.cos(a)).toFixed(1)}" cy="${(76 + 18 * Math.sin(a)).toFixed(1)}" r="2.1" fill="${f.c}" stroke="${shade(f.c, -0.3)}" stroke-width=".6"/>`; }).join('') },
   { id: 'chain', n: 'chunky chain', t: ['Loud', 'Street'], v: 'neck', L: 8, cws: [cw('Gold', C.gold), cw('Silver', C.silver)],
     d: (f) => det('M87 74 Q100 104 113 74', f.c, 3.2, 1) + det('M87 74 Q100 104 113 74', shade(f.c, -0.35), 1, 0.7) + `<circle cx="100" cy="94" r="4" fill="${f.c}" stroke="${shade(f.c, -0.35)}"/>` },
@@ -194,19 +236,28 @@ const EXTRAS = [
     d: (f) => det('M142 244 Q145 224 151 226 Q157 224 160 244', shade(f.c, -0.3), 2.4, 1) + f.fab('M134 242 L168 242 L171 286 L131 286 Z') },
   { id: 'watch', n: 'watch', t: ['Classy'], v: 'wrist', L: 9, cws: [cw('Gold', C.gold), cw('Silver', C.silver)],
     d: (f) => f.fab('M42 213 L57 214 L57 223 L42 222 Z') + `<circle cx="49.5" cy="218" r="4.2" fill="#fbfbf8" stroke="${shade(f.c, -0.3)}" stroke-width="1.2"/>` },
+  { id: 'handbag', x: 'w', n: 'top-handle handbag', t: ['Classy', 'Preppy'], v: 'hand', L: 9, cws: [cw('Black', C.black), cw('Tan', C.tan), cw('White', C.white), cw('Red', C.red, null, null, 'Loud')],
+    d: (f) => det('M142 248 Q151 228 160 248', shade(f.c, -0.3), 2.6, 1) + f.fab('M134 248 Q134 244 138 244 L164 244 Q168 244 168 248 L170 276 L132 276 Z') + det('M134 256 L168 256', f.dark, 1, 0.5) + `<rect x="148" y="253" width="6" height="5" rx="1" fill="${C.gold}"/>` },
+  { id: 'hoops', x: 'w', n: 'hoop earrings', t: ['Classy', 'Loud'], v: 'face', L: 10, cws: [cw('Gold', C.gold), cw('Silver', C.silver)],
+    d: (f) => `<circle cx="84.5" cy="48" r="4" fill="none" stroke="${f.c}" stroke-width="1.6"/><circle cx="115.5" cy="48" r="4" fill="none" stroke="${f.c}" stroke-width="1.6"/>` },
+  { id: 'hairbow', x: 'w', n: 'hair bow', t: ['Preppy', 'Cozy'], v: 'head', L: 11, cws: [cw('Navy velvet', C.navy), cw('Black', C.black), cw('Red', C.red), cw('Tartan', C.red, C.navy, 'plaid')],
+    d: (f) => f.fab('M100 16 Q90 4 84 10 Q82 18 100 18 Z') + f.fab('M100 16 Q110 4 116 10 Q118 18 100 18 Z') + `<circle cx="100" cy="16" r="3" fill="${shade(f.c, -0.2)}"/>` },
+  { id: 'pendant', x: 'w', n: 'pendant necklace', t: ['Classy'], v: 'neck', L: 8, cws: [cw('Gold', C.gold), cw('Silver', C.silver)],
+    d: (f) => det('M88 74 Q100 104 112 74', f.c, 0.9, 1) + `<path d="M100 98 L103 103 L100 108 L97 103 Z" fill="${f.c}" stroke="${shade(f.c, -0.3)}" stroke-width=".6"/>` },
 ];
 
 /* ---------- Cards ---------- */
 
 export const SLOTS = [['top', 'Top'], ['bottom', 'Bottom'], ['shoes', 'Shoes'], ['extra', 'Extra']];
 const LAYER = { shoes: 2, bottom: 3, top: 4 };
+// Boots worn over trousers would hide them, so tall boots sit under the bottom layer anyway (2 < 3).
 export const CARDS = [];
 for (const [s, list] of [['top', TOPS], ['bottom', BOTTOMS], ['shoes', SHOES], ['extra', EXTRAS]]) {
   for (const g of list) {
     for (const v of g.cws) {
       const t = v.tag && !g.t.includes(v.tag) ? [...g.t, v.tag] : [...g.t];
       const name = `${v.name} ${g.n}`;
-      CARDS.push({ i: CARDS.length, s, g, v, t, n: name.charAt(0) + name.slice(1).toLowerCase().replace(/chelsea/, 'Chelsea') });
+      CARDS.push({ i: CARDS.length, s, g, v, t, x: g.x || 'u', dress: !!g.dress, n: name.charAt(0) + name.slice(1).toLowerCase().replace(/chelsea/, 'Chelsea') });
     }
   }
 }
@@ -241,46 +292,102 @@ function garment(card, defs) {
   const f = {
     c: v.c, c2: v.c2 || shade(v.c, -0.3), line, dark,
     fill: (d, col) => `<path d="${d}" fill="${col}" stroke="${line}" stroke-width="1" stroke-linejoin="round"/>`,
-    fab: (d) => `<path d="${d}" fill="${v.c}"/>${pid ? `<path d="${d}" fill="url(#${pid})"/>` : ''}<path d="${d}" fill="url(#odsheen)"/><path d="${d}" fill="none" stroke="${line}" stroke-width="1.1" stroke-linejoin="round"/>`,
+    fab: (d) => `<path d="${d}" fill="${v.c}"/>${pid ? `<path d="${d}" fill="url(#${pid})"/>` : ''}<path d="${d}" fill="url(#odvol)"/><path d="${d}" fill="url(#odsheen)"/><path d="${d}" fill="none" stroke="${line}" stroke-width="1.1" stroke-linejoin="round"/>`,
   };
   return card.g.d(f);
 }
 
-const SHEEN = '<linearGradient id="odsheen" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".16"/></linearGradient>';
+/* ---------- Women's figure ---------- */
+// Everything is drawn on the men's frame. For the women's model each point
+// is pulled toward the center line by a factor that depends on its height:
+// narrower shoulders and waist, fuller hips, and slimmer arms.
+const KT = [[0, 0.93], [72, 0.92], [118, 0.97], [138, 0.93], [166, 0.85], [214, 1.04], [262, 1.0], [440, 0.96]];
+function kAt(y) {
+  for (let i = 1; i < KT.length; i++) {
+    if (y <= KT[i][0]) { const [y0, k0] = KT[i - 1]; const [y1, k1] = KT[i]; return k0 + ((k1 - k0) * (y - y0)) / (y1 - y0); }
+  }
+  return KT[KT.length - 1][1];
+}
+function wpt(x, y) {
+  const dx = x - 100;
+  const k = Math.abs(dx) > 34.5 && y > 78 && y < 298 ? 0.9 : kAt(y);
+  return +(100 + dx * k).toFixed(1);
+}
+const warpPath = (d) => d.replace(/([MLQCZ])([^MLQCZ]*)/g, (_, c, a) => {
+  const n = a.trim() ? a.trim().split(/[\s,]+/).map(Number) : [];
+  const out = [];
+  for (let i = 0; i < n.length; i += 2) out.push(wpt(n[i], n[i + 1]), n[i + 1]);
+  return c + (out.length ? out.join(' ') + ' ' : '');
+});
+const warp = (svg) => svg
+  .replace(/ d="([^"]+)"/g, (_, d) => ` d="${warpPath(d)}"`)
+  .replace(/cx="([\d.]+)" cy="([\d.]+)"/g, (_, x, y) => `cx="${wpt(+x, +y)}" cy="${y}"`)
+  .replace(/<(rect|text) x="([\d.]+)" y="([\d.]+)"/g, (_, t, x, y) => `<${t} x="${wpt(+x, +y)}" y="${y}"`);
+
+const SHEEN = '<linearGradient id="odsheen" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".14"/></linearGradient>'
+  + '<linearGradient id="odvol" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#000" stop-opacity=".16"/><stop offset=".22" stop-color="#000" stop-opacity="0"/><stop offset=".78" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".18"/></linearGradient>';
 export const TONES = ['#f1d3bd', '#d9a882', '#a8714e', '#6b4430'];
-const HAIR = ['#6b4a2e', '#2f241f', '#1f1a17', '#161211'];
+const HAIR = ['#7a5434', '#2f241f', '#1f1a17', '#161211'];
 
-function body(tone, ghost) {
+function body(tone, ghost, sex) {
   const sk = ghost ? '#e3e7ee' : TONES[tone] || TONES[1];
-  const ln = ghost ? '#cfd5df' : shade(sk, -0.25);
+  const ln = ghost ? '#cfd5df' : shade(sk, -0.28);
+  const fill = ghost ? sk : 'url(#odskin)';
   const torso = sym([['M', 100, 60], ['L', 92, 60], ['L', 92, 74], ['Q', 72, 76, 64, 84], ['L', 66, 112], ['Q', 66, 150, 76, 172], ['Q', 68, 190, 68, 208], ['Q', 72, 260, 78, 300], ['Q', 82, 350, 84, 392], ['L', 85, 410], ['L', 96, 410], ['L', 95, 392], ['Q', 97, 340, 97, 300], ['Q', 98, 260, 100, 232]]);
-  const arm = both('M64 84 Q54 86 52 110 L47 160 L43 226 L54 228 L59 162 L66 116 Z');
-  const hands = both('M43 224 Q41 238 47 245 Q53 244 54 236 L54 226 Z');
+  const arm = both('M64 84 Q54 86 52 110 Q50 135 48 160 Q45 194 43 226 L54 228 Q56 196 59 162 Q62 140 66 116 Z');
+  const hands = both('M43 224 Q40 238 46 246 Q53 245 54 236 L54 226 Z');
   const feet = both('M83 404 Q83 398 89 398 Q95 398 96 404 L97 414 Q89 418 81 414 Z');
-  const p = (d) => `<path d="${d}" fill="${sk}" stroke="${ln}" stroke-width="1" stroke-linejoin="round"/>`;
-  const head = `<ellipse cx="100" cy="38" rx="15.5" ry="20" fill="${sk}" stroke="${ln}" stroke-width="1"/>`;
-  const hair = ghost ? '' : `<path d="M84 38 Q82 16 100 15 Q119 15 116 38 Q114 26 104 24 Q92 24 86 30 Q85 34 84 38 Z" fill="${HAIR[tone] || HAIR[1]}"/>`;
-  const shadow = ghost ? '' : '<path d="M92 66 Q100 72 108 66" fill="none" stroke="rgba(0,0,0,.12)" stroke-width="2"/>';
-  return p(arm) + p(hands) + p(torso) + p(feet) + head + hair + shadow;
+  const p = (d) => `<path d="${d}" fill="${fill}" stroke="${ln}" stroke-width="1" stroke-linejoin="round"/>`;
+  const hc = HAIR[tone] || HAIR[1];
+  const w = sex === 'w';
+  let back = '';
+  let front = '';
+  if (!ghost && w) {
+    back = `<path d="M82 40 Q78 10 100 10 Q122 10 118 40 Q121 66 119 90 Q110 96 100 94 Q90 96 81 90 Q79 66 82 40 Z" fill="${hc}"/>`;
+    front = `<path d="M84 40 Q82 14 100 13 Q118 14 116 40 Q113 24 101 22 Q92 30 86 32 Q85 36 84 40 Z" fill="${hc}"/>` + det('M92 20 Q88 40 86 60 M108 18 Q113 36 114 58', shade(hc, 0.25), 1, 0.5);
+  } else if (!ghost) {
+    front = `<path d="M84 37 Q82 15 100 14 Q118 15 116 37 Q115 27 108 24 Q100 27 92 24 Q86 27 84 37 Z" fill="${hc}"/>` + det('M90 20 Q96 18 104 19 M94 23 Q102 21 110 23', shade(hc, 0.3), 1, 0.5);
+  }
+  const face = ghost ? '' : `<ellipse cx="84.2" cy="40" rx="2" ry="4" fill="${fill}" stroke="${ln}" stroke-width=".8"/><ellipse cx="115.8" cy="40" rx="2" ry="4" fill="${fill}" stroke="${ln}" stroke-width=".8"/>`;
+  const head = `<ellipse cx="100" cy="38" rx="${w ? 14.8 : 15.5}" ry="${w ? 19.4 : 20}" fill="${fill}" stroke="${ln}" stroke-width="1"/>`;
+  const shadow = ghost ? '' : det('M92 66 Q100 73 108 66', '#000', 2, 0.12) + det('M86 82 Q93 86 98 84 M102 84 Q107 86 114 82', ln, 1, 0.35) + det(both('M82 296 Q86 300 90 296'), ln, 1, 0.3);
+  const svg = back + p(arm) + p(hands) + p(torso) + p(feet) + face + head + front + shadow;
+  return w ? warp(svg) : svg;
 }
 
-// A model wearing a look. cards: card ids (any order); tone: 0..3.
-export function model(cards, tone = 1, { label = 'Model wearing the look' } = {}) {
-  const defs = [SHEEN];
-  const list = (cards || []).map((i) => CARDS[i]).filter(Boolean)
-    .sort((a, b) => (LAYER[a.s] || a.g.L || 9) - (LAYER[b.s] || b.g.L || 9));
-  const layers = list.map((c) => garment(c, defs)).join('');
-  return `<svg class="od-model" viewBox="12 2 176 432" role="img" aria-label="${label}"><defs>${defs.join('')}<radialGradient id="odfloor"><stop offset="0" stop-color="#14284b" stop-opacity=".22"/><stop offset="1" stop-color="#14284b" stop-opacity="0"/></radialGradient></defs><ellipse cx="100" cy="418" rx="44" ry="8" fill="url(#odfloor)"/>${body(tone, false)}${layers}</svg>`;
+const skinDef = (tone) => { const sk = TONES[tone] || TONES[1]; return `<linearGradient id="odskin" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${shade(sk, -0.12)}"/><stop offset=".35" stop-color="${shade(sk, 0.06)}"/><stop offset=".65" stop-color="${sk}"/><stop offset="1" stop-color="${shade(sk, -0.14)}"/></linearGradient>`; };
+
+// The pieces of a look that show: a dress replaces the bottom.
+export function shown(cards) {
+  const list = (cards || []).map((i) => CARDS[i]).filter(Boolean);
+  const dress = list.some((c) => c.dress);
+  return list.filter((c) => !(dress && c.s === 'bottom'));
 }
 
-const CROP = { top: '32 50 136 182', bottom: '42 186 116 228', shoes: '66 316 68 112', head: '70 0 60 56', face: '74 22 52 34', neck: '66 52 68 112', torso: '34 60 132 168', hand: '118 210 70 84', wrist: '30 196 40 40' };
+// A model wearing a look. cards: card ids; tone: 0..3; sex: 'w' or 'm'.
+export function model(cards, tone = 1, { label = 'Model wearing the look', sex = 'm' } = {}) {
+  const defs = [SHEEN, skinDef(tone)];
+  const list = shown(cards).sort((a, b) => (LAYER[a.s] || a.g.L || 9) - (LAYER[b.s] || b.g.L || 9));
+  let layers = list.map((c) => garment(c, defs)).join('');
+  if (sex === 'w') layers = warp(layers);
+  // Each model has its own skin gradient id so pages with many models stay right.
+  const sid = `odskin${++uid}`;
+  const html = `<svg class="od-model" viewBox="12 2 176 432" role="img" aria-label="${label}"><defs>${defs.join('')}<radialGradient id="odfloor"><stop offset="0" stop-color="#14284b" stop-opacity=".22"/><stop offset="1" stop-color="#14284b" stop-opacity="0"/></radialGradient></defs><ellipse cx="100" cy="418" rx="44" ry="8" fill="url(#odfloor)"/>${body(tone, false, sex)}${layers}</svg>`;
+  return html.replaceAll('odskin"', `${sid}"`).replaceAll('url(#odskin)', `url(#${sid})`);
+}
+
+const CROP = { top: '32 50 136 182', dress: '30 50 140 300', bottom: '42 186 116 228', shoes: '66 316 68 112', head: '70 0 60 56', face: '74 22 52 34', neck: '66 52 68 112', torso: '34 60 132 168', hand: '118 210 70 84', wrist: '30 196 40 40' };
 // A card picture: the piece on a pale dress form, cropped to where it sits.
-export function art(card) {
+export function art(card, sex = card.x === 'w' ? 'w' : 'm') {
   const defs = [SHEEN];
-  const g = garment(card, defs);
-  const box = CROP[card.s === 'extra' ? card.g.v : card.s];
-  return `<svg viewBox="${box}" role="img" aria-label="${card.n.replace(/"/g, '')}"><defs>${defs.join('')}</defs>${body(1, true)}${g}</svg>`;
+  let g = garment(card, defs);
+  if (sex === 'w') g = warp(g);
+  const box = CROP[card.dress ? 'dress' : card.s === 'extra' ? card.g.v : card.s];
+  return `<svg viewBox="${box}" role="img" aria-label="${card.n.replace(/"/g, '')}"><defs>${defs.join('')}</defs>${body(1, true, sex)}${g}</svg>`;
 }
+
+// Cards that fit a women's ('w') or men's ('m') round.
+export const fitsSex = (c, sex) => c.x === 'u' || c.x === sex;
 
 /* ---------- Prompts ---------- */
 
@@ -295,5 +402,7 @@ export const PROMPTS = [
   ['Golf with the boss', ['Preppy', 'Sporty']], ['Ugly sweater party', ['Loud', 'Cozy']], ['Courtside seats', ['Sporty', 'Loud']],
   ['Gallery opening downtown', ['Classy', 'Street']], ['Picnic in the park', ['Preppy', 'Cozy']], ['Vintage store crawl', ['Street', 'Loud']],
   ['Holiday family photo', ['Classy', 'Cozy']], ['Game day tailgate', ['Sporty', 'Loud']], ['Store opening shift, 7 a.m.', ['Preppy', 'Sporty']],
+  ['Graduation day on the lawn', ['Classy', 'Preppy']], ['Summer wedding guest', ['Classy', 'Loud']], ['First day of a summer internship', ['Preppy', 'Classy']],
+  ['Bottomless brunch with friends', ['Loud', 'Cozy']], ['Steakhouse birthday dinner', ['Classy', 'Street']], ['Movie night in', ['Cozy', 'Sporty']],
 ];
 export const STYLES = ['Preppy', 'Classy', 'Street', 'Sporty', 'Cozy', 'Loud'];
