@@ -4,7 +4,7 @@ import {
   query, orderByChild, limitToLast, off, get,
 } from 'firebase/database';
 import { db, auth, signIn, signInWithGoogle, signOutToGuest, usingEmulator } from './firebase.js';
-import { COLORS, colorById, token, DECK_LEVELS, levelById, GAMES, gameById } from './data.js';
+import { COLORS, colorById, token, DECK_LEVELS, levelById, GAMES, gameById, CATEGORIES, gameCats } from './data.js';
 import * as fillblank from './games/fillblank.js';
 import * as dontsay from './games/dontsay.js';
 import * as lastcard from './games/lastcard.js';
@@ -422,6 +422,8 @@ function homeScreen() {
   const fresh = state.lobbies.filter(listingIsLive);
   const ready = GAMES.filter((g) => g.ready);
   const soon = GAMES.filter((g) => !g.ready);
+  const cat = currentShelf(ready);
+  const shown = cat === 'all' ? ready : ready.filter((g) => gameCats(g.id).includes(cat));
   return `${topbar()}
   <div class="home">
     <section class="hero pop">
@@ -462,7 +464,8 @@ function homeScreen() {
 
     <section class="games-wrap">
       <div class="section-head"><div><p class="kicker">The collection</p><h2>Games</h2></div></div>
-      <div class="shelf featured">${ready.map((g) => gameTile(g, g.external ? `href="${g.external}" target="_blank" rel="noopener"` : `href="#/new" data-action="choose-new-game" data-game="${g.id}"`)).join('')}</div>
+      ${shelfChips(ready)}
+      <div class="shelf featured">${shown.map((g) => gameTile(g, g.external ? `href="${g.external}" target="_blank" rel="noopener"` : `href="#/new" data-action="choose-new-game" data-game="${g.id}"`)).join('')}</div>
       <div class="section-head soon-head"><h3>Coming soon</h3><span class="small muted">In the workshop</span></div>
       <div class="soon-row">${soon.map((g) => `
         <div class="soon-tile" style="--grad:${g.grad}">
@@ -479,10 +482,31 @@ const icons = {
   people: '<svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><circle cx="9" cy="8" r="4"/><path d="M1.5 21c0-4.4 3.4-7.5 7.5-7.5s7.5 3.1 7.5 7.5z"/><circle cx="17.5" cy="9" r="3"/><path d="M15.8 14.2c3.7-.5 6.7 2.3 6.7 6.8h-4.6c0-2.6-.8-5-2.1-6.8z"/></svg>',
   chat: '<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 5h16v11H11l-5 4v-4H4z"/></svg>',
   arrow: '<svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
+  clock: '<svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
   play: '<svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M7 4.5v15l12-7.5z"/></svg>',
 };
 
 const emptyTable = `<svg class="empty-art" viewBox="0 0 64 64" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="32" cy="34" rx="22" ry="8"/><path d="M14 38v10M50 38v10M32 42v12"/><rect x="25" y="20" width="10" height="10" rx="2.5" transform="rotate(-12 30 25)"/></svg>`;
+
+// Filter chips above the games: "All" plus each shelf that has a game on it.
+const SHELF_KEY = 'boardroom-shelf';
+function currentShelf(ready) {
+  const saved = state.ui.shelf ?? (() => { try { return localStorage.getItem(SHELF_KEY); } catch { return null; } })();
+  return ready.some((g) => gameCats(g.id).includes(saved)) ? saved : 'all';
+}
+function shelfChips(ready) {
+  const cat = currentShelf(ready);
+  const shelves = CATEGORIES.map((c) => ({ ...c, n: ready.filter((g) => gameCats(g.id).includes(c.id)).length })).filter((c) => c.n);
+  const chip = (id, name, n) => `<button type="button" class="filter-chip" data-action="pick-shelf" data-shelf="${id}" aria-pressed="${cat === id}">${esc(name)}<span class="filter-n">${n}</span></button>`;
+  return `<div class="filter-row" role="group" aria-label="Filter games by type">${chip('all', 'All', ready.length)}${shelves.map((c) => chip(c.id, c.name, c.n)).join('')}</div>`;
+}
+
+// "2 to 8 players · 15 min" becomes two small tags with icons.
+function metaTags(meta) {
+  const [players, time] = String(meta || '').split(' · ');
+  if (!time) return `<span>${esc(meta)}</span>`;
+  return `<span class="meta-tags"><span class="meta-tag">${icons.people} ${esc(players.replace(/ players?$/, ''))}</span><span class="meta-tag">${icons.clock} ${esc(time)}</span></span>`;
+}
 
 function gameTile(g, attrs, pressed) {
   const tag = g.ready ? 'a' : 'div';
@@ -491,7 +515,7 @@ function gameTile(g, attrs, pressed) {
     <div class="game-body">
       <h3>${esc(g.name)}</h3>
       <p class="small muted">${esc(g.blurb)}</p>
-      <p class="game-meta"><span>${esc(g.meta)}</span>${pressed === undefined && g.ready ? `<span class="play-chip">Play ${icons.arrow}</span>` : ''}</p>
+      <p class="game-meta">${metaTags(g.meta)}${pressed === undefined && g.ready ? `<span class="play-chip">Play ${icons.arrow}</span>` : ''}</p>
     </div>
   </${tag}>`;
 }
@@ -677,7 +701,17 @@ function render() {
   const focusId = active?.id;
   const sel = focusId && 'selectionStart' in active ? [active.selectionStart, active.selectionEnd] : null;
   const openDetails = [...app.querySelectorAll('details[open]')].length;
+  const chipScroll = app.querySelector('.filter-row')?.scrollLeft;
   app.innerHTML = html;
+  const chips = app.querySelector('.filter-row');
+  if (chips) {
+    // Keep the chip row where it was on live updates, and the picked chip in view.
+    if (chipScroll != null) chips.scrollLeft = chipScroll;
+    const on = chips.querySelector('[aria-pressed=true]');
+    if (on && (on.offsetLeft < chips.scrollLeft || on.offsetLeft + on.offsetWidth > chips.scrollLeft + chips.clientWidth)) {
+      chips.scrollLeft = on.offsetLeft - 16;
+    }
+  }
   if (openDetails) app.querySelectorAll('details').forEach((d) => { d.open = true; });
   if (focusId) {
     const el = document.getElementById(focusId);
@@ -728,6 +762,10 @@ async function handle(act, el) {
     }
     case 'google-signin': googleSignIn(); break;
     case 'google-signout': googleSignOut(); break;
+    case 'pick-shelf':
+      state.ui.shelf = el.dataset.shelf;
+      try { localStorage.setItem(SHELF_KEY, el.dataset.shelf); } catch {}
+      render(); break;
     case 'choose-new-game': state.ui.newGame = el.dataset.game; render(); break;
     case 'new-deck': state.ui.newDeck = el.dataset.level; render(); break;
     case 'new-rounds': state.ui.newRounds = Number(el.dataset.n); render(); break;
