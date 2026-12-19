@@ -474,7 +474,7 @@ export async function handle(act, el, ctx) {
       await set(ref(db, `rooms/${code}/hresp/${uid}`), { pk: h.pk, v: act.slice(3), at: serverTimestamp() });
       break;
     case 'hs-skip':
-      if (confirm(`Skip ${nameOf(room, h.turn)}'s turn?`)) once(`skip-${h.pk}`, () => finish(ctx, { k: 'info', t: `${nameOf(room, h.turn)} is away, so their turn is skipped.` }));
+      if (await ctx.confirm(`Skip ${nameOf(room, h.turn)}'s turn?`)) once(`skip-${h.pk}`, () => finish(ctx, { k: 'info', t: `${nameOf(room, h.turn)} is away, so their turn is skipped.` }));
       break;
     case 'hs-again':
       await remove(ref(db, `private/${code}`));

@@ -10,7 +10,12 @@
 // Draw 4 and 2 Wild Draw 6.
 //
 // Draw cards stack: when you owe cards, you can pass them on with any draw card
-// worth the same or more (+2 on +2, +4 on +2 or +4, +6 on anything).
+// (+2, +4 or +6), with no limit on how long the chain gets. The host can
+// switch to "same or bigger": then only a draw card worth at least as much as
+// the one on top can be stacked (+4 on +2 is fine, +2 on +4 isn't).
+//
+// Optional "keep drawing" rule: on your turn, if you draw, you keep drawing
+// until you get a card you can play.
 //
 // The host's phone is the referee. Hands live at private/<code>/hands/<uid>
 // (only that player and the host can read them). The draw pile lives at
@@ -23,7 +28,9 @@ import { ref, update, set, get, push, onValue, off } from 'firebase/database';
 import { token } from '../data.js';
 import { esc, shuffle } from '../ui.js';
 
-export const defaultSettings = { target: 1, stack: true };
+export const defaultSettings = { target: 1, stack: true, stackRule: 'any', drawUntil: false };
+// What canPlay needs to know about stacking: false (off), 'any' or 'bigger'.
+export const stackModeOf = (settings) => ((settings?.stack ?? defaultSettings.stack) ? (settings?.stackRule === 'bigger' ? 'bigger' : 'any') : false);
 export const noCardLevel = true; // no words on these cards, so no Family / Grown-ups picker
 const HAND = 7;
 
@@ -72,11 +79,11 @@ export function buildDeck() {
 }
 
 // Can this card go on the table right now?
-export function canPlay(card, h, stackOn) {
+export function canPlay(card, h, stackMode) {
   if (h.pending > 0) {
-    // You owe cards: the only way out is a draw card worth the same or more.
-    if (!stackOn || !DRAW[card.v]) return false;
-    return DRAW[card.v] >= (DRAW[h.top.v] || 0);
+    // You owe cards: a draw card passes the whole lot along.
+    if (!stackMode || !DRAW[card.v]) return false;
+    return stackMode !== 'bigger' || DRAW[card.v] >= (DRAW[h.top.v] || 0);
   }
   return card.s === 'w' || card.s === h.color || card.v === h.top.v;
 }
@@ -128,6 +135,8 @@ export function lobbyPanel(ctx) {
   const { room, isHost } = ctx;
   const target = room.settings?.target || defaultSettings.target;
   const stack = room.settings?.stack ?? defaultSettings.stack;
+  const until = room.settings?.drawUntil ?? defaultSettings.drawUntil;
+  const bigger = room.settings?.stackRule === 'bigger';
   return `
     <h2>Last Card</h2>
     <p class="muted">Match the top card by suit or by number. Skip, Flip and the +2, +4 and +6 draw cards shake things up, and Wilds change the suit. Get down to one card? Tap <strong>Last card!</strong> before someone catches you, or draw two. Empty your hand to win.</p>
@@ -136,10 +145,16 @@ export function lobbyPanel(ctx) {
     <div class="stack" style="gap:8px"><strong>How long</strong>
       <div class="row" style="gap:6px">${[[1, 'One hand'], [2, 'First to 2 hands'], [3, 'First to 3 hands']].map(([n, l]) => `<button type="button" class="chip" data-action="lc-target" data-n="${n}" aria-pressed="${n === target}" style="padding:6px 14px">${l}</button>`).join('')}</div></div>
     <div class="row" style="justify-content:space-between;gap:10px">
-      <div><strong>Stack draw cards</strong><p class="small muted">${stack ? 'On: owe cards? Answer with a draw card worth the same or more (+2, +4, +6) to pass them all along.' : 'Off: a Draw card makes the next player draw and lose their turn.'}</p></div>
+      <div><strong>Stack draw cards</strong><p class="small muted">${stack ? (bigger ? 'On: owe cards? Answer with a draw card worth the same or more to pass them all along. +4 can go on +2, but +2 can\'t go on +4.' : 'On: owe cards? Answer with any draw card (+2, +4, +6) to pass them all along. No limit.') : 'Off: a Draw card makes the next player draw and lose their turn.'}</p></div>
       <button class="btn small" data-action="lc-stack">${stack ? 'Turn off' : 'Turn on'}</button>
+    </div>
+    ${stack ? `<div class="stack" style="gap:8px"><strong>Which draw cards can stack</strong>
+      <div class="row" style="gap:6px">${[['any', 'Any draw card'], ['bigger', 'Same or bigger only']].map(([k, l]) => `<button type="button" class="chip" data-action="lc-stackrule" data-rule="${k}" aria-pressed="${(k === 'bigger') === bigger}" style="padding:6px 14px">${l}</button>`).join('')}</div></div>` : ''}
+    <div class="row" style="justify-content:space-between;gap:10px">
+      <div><strong>Keep drawing until you can play</strong><p class="small muted">${until ? 'On: when you draw, you keep drawing until you get a card you can play.' : 'Off: draw one card. If it fits you can play it, otherwise your turn ends.'}</p></div>
+      <button class="btn small" data-action="lc-until">${until ? 'Turn off' : 'Turn on'}</button>
     </div>`
-    : `<p><strong>${target === 1 ? 'One hand.' : `First to win ${target} hands.`}</strong> Stacking draw cards is ${stack ? 'on' : 'off'}.</p>`}`;
+    : `<p><strong>${target === 1 ? 'One hand.' : `First to win ${target} hands.`}</strong> Stacking draw cards is ${stack ? `on (${bigger ? 'same or bigger only' : 'any draw card'})` : 'off'}. Keep drawing until you can play is ${until ? 'on' : 'off'}.</p>`}`;
 }
 
 /* ---------- Host: the referee ---------- */
@@ -242,6 +257,7 @@ async function applyMove(ctx, m) {
 export function referee(room, priv, m) {
   const h = structuredClone(room.hand);
   const stackOn = room.settings?.stack ?? defaultSettings.stack;
+  const stackMode = stackModeOf(room.settings);
   const target = room.settings?.target || defaultSettings.target;
   const hands = {};
   const handOf = (u) => (hands[u] ??= [...(priv.hands?.[u]?.cards || [])]);
@@ -280,7 +296,7 @@ export function referee(room, priv, m) {
       if (idx < 0) break;
       const card = cards[idx];
       if (h.drew === m.uid && h.drewId !== card.id) break;
-      if (!canPlay(card, h, stackOn)) break;
+      if (!canPlay(card, h, stackMode)) break;
       if (card.s === 'w' && !suitById(m.color)) break;
       clearExposed();
       cards.splice(idx, 1);
@@ -317,9 +333,17 @@ export function referee(room, priv, m) {
     case 'draw': {
       if (!myTurn || h.pending > 0 || h.drew === m.uid) break;
       clearExposed();
-      const [c] = draw(m.uid, 1);
-      if (c && canPlay(c, h, stackOn)) { h.drew = m.uid; h.drewId = c.id; log.push(`${who} drew a card.`); }
-      else { advance(1); log.push(`${who} drew a card and passed.`); }
+      const until = room.settings?.drawUntil ?? defaultSettings.drawUntil;
+      // With "keep drawing" on, draw until a card fits or both piles run dry.
+      let c = null;
+      let got = 0;
+      do {
+        [c] = draw(m.uid, 1);
+        if (c) got++;
+      } while (until && c && !canPlay(c, h, stackMode));
+      const drew = got === 1 ? 'drew a card' : `drew ${got} cards`;
+      if (c && canPlay(c, h, stackMode)) { h.drew = m.uid; h.drewId = c.id; log.push(`${who} ${drew}.`); }
+      else { advance(1); log.push(`${who} ${got ? drew : 'had nothing to draw'} and passed.`); }
       break;
     }
     case 'pass': {
@@ -439,6 +463,8 @@ export async function handle(act, el, ctx) {
   const { db, room, code } = ctx;
   switch (act) {
     case 'lc-target': await update(ref(db, `rooms/${code}/settings`), { target: Number(el.dataset.n) }); break;
+    case 'lc-until': await update(ref(db, `rooms/${code}/settings`), { drawUntil: !(room.settings?.drawUntil ?? defaultSettings.drawUntil) }); break;
+    case 'lc-stackrule': await update(ref(db, `rooms/${code}/settings`), { stackRule: el.dataset.rule === 'bigger' ? 'bigger' : 'any' }); break;
     case 'lc-stack': await update(ref(db, `rooms/${code}/settings`), { stack: !(room.settings?.stack ?? defaultSettings.stack) }); break;
     case 'lc-select': {
       const id = el.dataset.card;
@@ -571,13 +597,14 @@ function statusLine(ctx) {
   }
   if (h.pending > 0) return `<p class="lc-status you">Your turn · you owe ${h.pending} cards. Stack a draw card or take them.</p>`;
   if (h.drew === uid) return '<p class="lc-status you">You drew a card you can play. Play it or keep it.</p>';
+  if (room.settings?.drawUntil) return '<p class="lc-status you">Your turn · match the suit or the number, or draw until one fits.</p>';
   return '<p class="lc-status you">Your turn · match the suit or the number, or draw.</p>';
 }
 
 function playScreen(ctx) {
   const { room, uid } = ctx;
   const h = room.hand;
-  const stackOn = room.settings?.stack ?? defaultSettings.stack;
+  const stackMode = stackModeOf(room.settings);
   const cards = watchHand(ctx);
   const dealtIn = (h.order || []).includes(uid);
   const mine = h.turn === uid && dealtIn;
@@ -587,7 +614,7 @@ function playScreen(ctx) {
   const sel = ctx.ui.lcSel?.rid === h.rid ? ctx.ui.lcSel.id : null;
   const list = sortHand(cards || []);
   const selCard = list.find((c) => c.id === sel);
-  const playable = (c) => mine && canPlay(c, h, stackOn) && (h.drew !== uid || h.drewId === c.id);
+  const playable = (c) => mine && canPlay(c, h, stackMode) && (h.drew !== uid || h.drewId === c.id);
   const selOk = selCard && playable(selCard);
   const n = list.length;
   const calledNow = !!h.called?.[uid] || calledLocally(ctx, n);
@@ -605,7 +632,7 @@ function playScreen(ctx) {
   } else if (mine && h.drew === uid) {
     actions = `<button class="btn block" data-lc="lc-pass" ${busyNow ? 'disabled' : ''}>Keep it and pass</button>`;
   } else if (mine) {
-    actions = `<button class="btn block" data-lc="lc-draw" ${busyNow ? 'disabled' : ''}>${list.some(playable) ? 'Draw a card instead' : 'No match. Draw a card'}</button>`;
+    actions = `<button class="btn block" data-lc="lc-draw" ${busyNow ? 'disabled' : ''}>${room.settings?.drawUntil ? (list.some(playable) ? 'Draw until one fits instead' : 'No match. Draw until one fits') : (list.some(playable) ? 'Draw a card instead' : 'No match. Draw a card')}</button>`;
   }
 
   const away = room.players?.[h.turn]?.online === false;
