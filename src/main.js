@@ -10,12 +10,13 @@ import * as dontsay from './games/dontsay.js';
 import * as lastcard from './games/lastcard.js';
 import * as heist from './games/heist.js';
 import * as bingo from './games/bingo.js';
+import * as rushhour from './games/rushhour.js';
 import { esc, newCode, roomLink, brandMark, gameArt } from './ui.js';
 
 export const HUB_NAME = 'The BoardRoom';
 // Hub games, keyed by id. Each module exports render, start, handle, hostTick
 // and optionally lobbyPanel and defaultSettings. Who Said That? was removed Dec 18.
-const GAME_MODULES = { fillblank, dontsay, lastcard, heist, bingo };
+const GAME_MODULES = { fillblank, dontsay, lastcard, heist, bingo, rushhour };
 const playableGames = () => GAMES.filter((g) => g.ready && !g.external && GAME_MODULES[g.id]);
 const LOBBY_MAX_AGE = 8 * 60 * 60 * 1000;
 
