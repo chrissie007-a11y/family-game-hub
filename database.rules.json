@@ -66,6 +66,16 @@
             ".write": "auth != null && auth.uid === $uid && data.parent().parent().child('players/' + auth.uid).exists()"
           }
         },
+        "hmove": {
+          ".write": "auth != null && (data.parent().child('host').val() === auth.uid || (newData.exists() && data.parent().child('h/turn').val() === auth.uid && data.parent().child('h/phase').val() === 'choose' && newData.child('by').val() === auth.uid && newData.child('n').val() === data.parent().child('h/n').val()))"
+        },
+        "hresp": {
+          ".write": "auth != null && data.parent().child('host').val() === auth.uid",
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && data.parent().parent().child('players/' + auth.uid).exists()",
+            ".validate": "newData.child('pk').isString() && newData.child('v').val().matches(/^(call|pass|block)$/)"
+          }
+        },
         "$other": {
           ".write": "auth != null && data.parent().child('host').val() === auth.uid"
         }
