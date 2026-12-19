@@ -93,7 +93,7 @@ async function googleSignIn() {
 }
 
 async function googleSignOut() {
-  if (!confirm('Sign out of Google on this device? You will start fresh as a guest here.')) return;
+  if (!(await askConfirm('Sign out of Google on this device? You will start fresh as a guest here.', 'Sign out'))) return;
   await signOutToGuest();
   localStorage.removeItem('hub.profile');
   location.hash = '#/';
@@ -343,7 +343,7 @@ async function leaveTable() {
     const msg = room.host === state.uid
       ? 'Leave this game? Someone else still here will take over as host, and the game carries on without you.'
       : 'Leave this game? The others will carry on without you.';
-    if (!confirm(msg)) return;
+    if (!(await askConfirm(msg, 'Leave'))) return;
   }
   state.ui.left = true;
   const others = Object.entries(room.players || {}).filter(([id, p]) => id !== state.uid && p.online);
@@ -724,10 +724,43 @@ function gameCtx() {
     db, room: state.room, code: state.roomCode, uid: state.uid,
     isHost: state.room?.host === state.uid,
     me: state.room?.players?.[state.uid],
-    ui: state.ui, drafts: state.drafts, toast, render,
+    ui: state.ui, drafts: state.drafts, toast, render, confirm: askConfirm,
     levelPicker,
   };
 }
+
+/* ---------- Confirm box ---------- */
+
+// Our own yes/no box instead of the browser's confirm(). Some browsers and
+// in-app webviews block confirm() or quietly return "no" (for example after
+// someone ticks "don't let this page create more dialogs"), which made
+// "End game for everyone" and "Leave table" do nothing. It lives outside #app
+// so live redraws of the table can't swap its buttons out mid-tap.
+const confirmRoot = document.createElement('div');
+document.body.appendChild(confirmRoot);
+let confirmResolve = null;
+function closeConfirm(ok) {
+  const done = confirmResolve;
+  confirmResolve = null;
+  confirmRoot.innerHTML = '';
+  if (done) done(ok);
+}
+function askConfirm(text, yes = 'Yes') {
+  closeConfirm(false);
+  confirmRoot.innerHTML = `<div class="confirm-back"><div class="confirm-box card stack" role="alertdialog" aria-modal="true" aria-labelledby="confirm-text">
+    <p id="confirm-text">${esc(text)}</p>
+    <div class="row confirm-btns"><button type="button" class="btn" data-confirm="no">Cancel</button><button type="button" class="btn primary" data-confirm="yes">${esc(yes)}</button></div>
+  </div></div>`;
+  confirmRoot.querySelector('[data-confirm="yes"]').focus();
+  return new Promise((res) => { confirmResolve = res; });
+}
+confirmRoot.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-confirm]');
+  // No close-on-backdrop: the tap that opened the box can land on the backdrop
+  // as a late click and would shut it straight away. Cancel or Escape close it.
+  if (b) closeConfirm(b.dataset.confirm === 'yes');
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && confirmResolve) closeConfirm(false); });
 
 /* ---------- Render with focus kept ---------- */
 
@@ -792,10 +825,36 @@ app.addEventListener('keydown', (e) => {
   else if (state.room) { const mod = GAME_MODULES[state.room.game]; mod?.onEnter?.(e.target.id, gameCtx()); }
 });
 
+// A live update can redraw the screen between finger down and finger up.
+// The button under the finger is then a fresh copy, and the browser drops the
+// click. If that happens, fire the action on pointer up instead.
+let pressed = null;
+let rescued = null; // an action fired on pointer up, so a late click doesn't fire it twice
+app.addEventListener('pointerdown', (e) => {
+  const el = e.target.closest('[data-action]');
+  pressed = el && !el.disabled && el.tagName !== 'A' && el.tagName !== 'INPUT' && el.tagName !== 'SELECT'
+    ? { el, act: el.dataset.action, data: { ...el.dataset }, x: e.clientX, y: e.clientY, at: Date.now() } : null;
+}, true);
+app.addEventListener('pointerup', (e) => {
+  const p = pressed;
+  pressed = null;
+  if (!p || p.el.isConnected) return; // still there: the normal click handles it
+  if (Math.hypot(e.clientX - p.x, e.clientY - p.y) > 14 || Date.now() - p.at > 1200) return;
+  const same = [...app.querySelectorAll('[data-action]')].find((el) => {
+    const d = el.dataset;
+    return Object.keys(p.data).length === Object.keys(d).length && Object.entries(p.data).every(([k, v]) => d[k] === v);
+  });
+  if (same?.disabled) return;
+  rescued = { act: p.act, at: Date.now() };
+  handle(p.act, same || { dataset: p.data, tagName: 'BUTTON' });
+}, true);
+app.addEventListener('pointercancel', () => { pressed = null; }, true);
+
 app.addEventListener('click', (e) => {
   const el = e.target.closest('[data-action]');
   if (!el) return;
   const act = el.dataset.action;
+  if (rescued && rescued.act === act && Date.now() - rescued.at < 600) { rescued = null; e.preventDefault(); return; }
   if (el.tagName === 'A' && act === 'choose-new-game') { state.ui.newGame = el.dataset.game || null; state.ui.pickingGame = !el.dataset.game; return; }
   e.preventDefault();
   handle(act, el);
@@ -857,7 +916,7 @@ async function handle(act, el) {
       break;
     }
     case 'end-game':
-      if (confirm('End the game for everyone and show the final scores?')) await update(ref(db, `rooms/${state.roomCode}`), { status: 'over' });
+      if (await askConfirm('End the game for everyone and show the final scores?', 'End game')) await update(ref(db, `rooms/${state.roomCode}`), { status: 'over' });
       break;
     case 'rejoin': state.ui.left = false; joinRoom(state.roomCode); break;
     default: {

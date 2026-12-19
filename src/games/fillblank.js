@@ -288,7 +288,7 @@ export async function handle(act, el, ctx) {
     case 'fb-force': busy.delete(`judge-${room.round.rid}`); once(`judge-${room.round.rid}`, () => toJudging(ctx)); break;
     case 'fb-skip': skipPrompt(ctx); break;
     case 'fb-next': nextRound(ctx); break;
-    case 'fb-end': if (confirm('End the game now and show the final scores?')) await update(ref(db, `rooms/${code}`), { status: 'over' }); break;
+    case 'fb-end': if (await ctx.confirm('End the game now and show the final scores?')) await update(ref(db, `rooms/${code}`), { status: 'over' }); break;
     case 'fb-again':
       await remove(ref(db, `private/${code}`));
       await update(ref(db, `rooms/${code}`), { status: 'lobby', round: null, done: null, pick: null, dealt: null });
