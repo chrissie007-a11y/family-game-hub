@@ -1,4 +1,6 @@
-// Pass the Hand. A drafting card game in three rounds.
+// Spin & Snag (was Pass the Hand; id is still 'passhand'). A drafting game in
+// three rounds, played with themed objects on a little animated table: treats
+// on a conveyor belt, clothes on a rack or treasure on a lazy susan.
 // Everyone is dealt a hand. At the same time, each player keeps one card for
 // their cabinet and passes the rest along (left, then right, then left). Keep
 // going until the hands run out, then score your cabinet: gem sets, map pairs,
@@ -14,20 +16,22 @@
 import { ref, update, set, get, remove, onValue, off } from 'firebase/database';
 import './passhand.css';
 import {
-  ROUNDS, MAX_SEATS, handSizeFor, buildDeck, scoreCabinet, crownBonus, glyph, cardName,
-  KINDS, KIND_ORDER, GEM_SET, MAP_PAIR, CHEST_OPEN, CHEST_LOCKED, SPARE_KEY, LANTERN_MAX, CROWN_FIRST, CROWN_SECOND,
+  ROUNDS, MAX_SEATS, handSizeFor, buildDeck, scoreCabinet, crownBonus, KIND_ORDER, CROWN_FIRST, CROWN_SECOND,
 } from './passhand-cards.js';
+import {
+  THEMES, THEME_ORDER, DEFAULT_THEME, themeOf, art, cardName, shortName,
+} from './passhand-themes.js';
+import { scene } from './passhand-scene.js';
 import { token } from '../data.js';
 import { esc, shuffle } from '../ui.js';
 
-export const defaultSettings = { deck: 'family' };
+export const defaultSettings = { deck: 'family', theme: DEFAULT_THEME };
 export const noCardLevel = true; // no words on the cards, so no Family / Grown-ups picker
 
 const playersOf = (room) => Object.entries(room.players || {}).sort((a, b) => (a[1].joinedAt || 0) - (b[1].joinedAt || 0));
 const nameOf = (room, uid) => room.players?.[uid]?.name || 'Someone';
 const colorOf = (room, uid) => room.players?.[uid]?.color || 'white';
 const newRid = (n, t) => `${n}-${t}-${Date.now().toString(36)}`;
-const crownTxt = (n) => `${n} crown${n === 1 ? '' : 's'}`;
 const dirWord = (dir) => (dir === 1 ? 'left' : 'right');
 
 /* ---------- My hand (live) ---------- */
@@ -45,54 +49,57 @@ function watchHand(ctx) {
 
 /* ---------- Cards ---------- */
 
-function shortName(c) {
-  if (c.k === 'gem') return cardName(c).replace(' gem', '');
-  if (c.k === 'map') return c.v === 'W' ? 'West' : 'East';
-  if (c.k === 'coin') return `Coin ${c.v}`;
-  return KINDS[c.k]?.name || c.k;
-}
-const th = (label, c) => `<th scope="col" title="${label}"><span class="ph-th">${glyph(c)}</span><span class="ph-th-label">${label}</span></th>`;
+const th = (T, col, c) => `<th scope="col" title="${T.cols[col]}"><span class="ph-th">${art(T, c)}</span><span class="ph-th-label">${T.cols[col]}</span></th>`;
 
-function card(c, { action, pressed, size = '' } = {}) {
-  const k = KINDS[c.k] || {};
-  const inner = `<span class="ph-glyph" aria-hidden="true">${glyph(c)}</span>
-    <span class="ph-name">${esc(size === 'mini' ? shortName(c) : c.k === 'gem' || c.k === 'map' || c.k === 'coin' ? cardName(c) : k.name)}</span>
-    ${size === 'mini' ? '' : `<span class="ph-rule">${esc(k.rule || '')}</span>`}`;
-  if (action) {
-    return `<button type="button" class="ph-card k-${c.k} ${size}" data-action="${action}" data-card="${esc(c.id)}" aria-pressed="${!!pressed}" aria-label="${esc(cardName(c))}. ${esc(k.rule || '')}">${inner}</button>`;
-  }
-  return `<div class="ph-card k-${c.k} ${size}" role="img" aria-label="${esc(cardName(c))}">${inner}</div>`;
+export function card(T, c, { size = '' } = {}) {
+  const rule = T.rules[c.k] || '';
+  return `<div class="ph-card t-${T.id} k-${c.k} ${size}" role="img" aria-label="${esc(cardName(T, c))}${size === 'mini' ? '' : `. ${esc(rule)}`}">
+    <span class="ph-glyph" aria-hidden="true">${art(T, c)}</span>
+    <span class="ph-name">${esc(size === 'mini' ? shortName(T, c) : cardName(T, c))}</span>
+    ${size === 'mini' ? '' : `<span class="ph-rule">${esc(rule)}</span>`}
+  </div>`;
 }
 
-// A cabinet grouped by kind, as small cards.
-function cabinet(cards = [], size = 'mini') {
+// A cabinet (tray, closet) grouped by kind, as small cards. The newest card pops in.
+function cabinet(T, cards = [], { fresh = null, size = 'mini' } = {}) {
   if (!cards.length) return '<p class="small muted">Nothing yet.</p>';
   const sorted = [...cards].sort((a, b) => KIND_ORDER.indexOf(a.k) - KIND_ORDER.indexOf(b.k) || String(a.v).localeCompare(String(b.v)));
-  return `<div class="ph-cabinet">${sorted.map((c) => card(c, { size })).join('')}</div>`;
+  return `<div class="ph-cabinet">${sorted.map((c) => {
+    const html = card(T, c, { size });
+    return fresh && c.id === fresh.id ? html.replace('class="ph-card ', `style="--late:${fresh.late}ms" class="ph-card fresh `) : html;
+  }).join('')}</div>`;
 }
 
-function rulesList() {
-  return `<ul class="ph-rules">
-    <li><span class="ph-dot">${glyph({ k: 'gem', v: 'teal' })}</span><span><strong>Gems.</strong> A set of different colors scores ${GEM_SET.slice(1).map((p, i) => `${i + 1} color${i ? 's' : ''} ${p}`).join(', ')}. Repeats start a new set.</span></li>
-    <li><span class="ph-dot">${glyph({ k: 'map', v: 'W' })}</span><span><strong>Map halves.</strong> A west and an east half make a map worth ${MAP_PAIR}. A lone half scores nothing.</span></li>
-    <li><span class="ph-dot">${glyph({ k: 'chest' })}</span><span><strong>Chests and keys.</strong> Each key opens one chest for ${CHEST_OPEN}. A chest with no key costs ${Math.abs(CHEST_LOCKED)}. A spare key is worth ${SPARE_KEY}.</span></li>
-    <li><span class="ph-dot">${glyph({ k: 'coin', v: 2 })}</span><span><strong>Coins.</strong> Worth their number, 1 to 3.</span></li>
-    <li><span class="ph-dot">${glyph({ k: 'lantern' })}</span><span><strong>Lanterns.</strong> Each one scores 1 for every other kind of card in your cabinet, up to ${LANTERN_MAX}.</span></li>
-    <li><span class="ph-dot">${glyph({ k: 'mirror' })}</span><span><strong>Mirrors.</strong> Count as any gem color or map half, whichever scores best.</span></li>
-    <li><span class="ph-dot">${glyph({ k: 'crown' })}</span><span><strong>Crowns.</strong> Stay with you all game. At the end, most crowns +${CROWN_FIRST}, second most +${CROWN_SECOND}.</span></li>
-  </ul>`;
+function rulesList(T) {
+  const sample = { gem: { k: 'gem', v: 'teal' }, map: { k: 'map', v: 'W' }, chest: { k: 'chest' }, coin: { k: 'coin', v: 2 }, lantern: { k: 'lantern' }, mirror: { k: 'mirror' }, crown: { k: 'crown' } };
+  return `<ul class="ph-rules t-${T.id}">${Object.entries(T.long).map(([k, [title, text]]) => `<li><span class="ph-dot">${art(T, sample[k])}</span><span><strong>${esc(title)}.</strong> ${esc(text)}</span></li>`).join('')}</ul>`;
+}
+
+function themePicker(ctx) {
+  const cur = themeOf(ctx.room).id;
+  const show = { sweets: [{ k: 'gem', v: 'ruby' }, { k: 'map', v: 'E' }, { k: 'crown' }], closet: [{ k: 'gem', v: 'teal' }, { k: 'chest' }, { k: 'map', v: 'E' }], pets: [{ k: 'gem', v: 'ruby' }, { k: 'map', v: 'E' }, { k: 'chest' }], garden: [{ k: 'gem', v: 'violet' }, { k: 'lantern' }, { k: 'key' }], treasure: [{ k: 'gem', v: 'teal' }, { k: 'chest' }, { k: 'crown' }] };
+  return `<div class="ph-themes" role="group" aria-label="Theme">${THEME_ORDER.map((id) => {
+    const T = THEMES[id];
+    const inner = `<span class="ph-theme-art">${show[id].map((c) => `<span>${art(T, c)}</span>`).join('')}</span>
+      <span class="ph-theme-name">${esc(T.name)}</span><span class="ph-theme-blurb">${esc(T.blurb)}</span>`;
+    return ctx.isHost
+      ? `<button type="button" class="ph-theme t-${id}" data-action="ph-theme" data-theme="${id}" aria-pressed="${cur === id}">${inner}</button>`
+      : `<div class="ph-theme t-${id}" aria-current="${cur === id}">${inner}</div>`;
+  }).join('')}</div>`;
 }
 
 /* ---------- Lobby panel ---------- */
 
 export function lobbyPanel(ctx) {
   const n = Object.keys(ctx.room.players || {}).length;
+  const T = themeOf(ctx.room);
   return `
-    <h2>Pass the Hand</h2>
-    <p class="muted">Three rounds of quick, quiet choices. Everyone looks at their hand, keeps one card for their cabinet, and passes the rest on. Then you do it again with the hand you were passed, until the cards run out.</p>
-    <p class="muted">Build combos, and keep an eye on what your neighbors collect: every card you pass is one they might want.</p>
-    <details class="ph-how"><summary>How cards score</summary>${rulesList()}</details>
-    <p class="small muted">${n >= 2 ? `${Math.min(n, MAX_SEATS)} players: ${handSizeFor(Math.min(n, MAX_SEATS))} cards each round.` : '2 to 10 players.'} Card level doesn't matter for this game.</p>`;
+    <h2>Spin &amp; Snag</h2>
+    <p class="muted">Three rounds of quick, sneaky choices. A little table spins around to you with a pile of ${T.items}. Snag one for your ${T.pile}, then it spins the rest on to the next player while theirs spins to you. Keep going until everything is gone.</p>
+    <p class="muted">Build combos, and keep an eye on what your neighbors collect: everything you pass is something they might snag.</p>
+    <div class="stack" style="gap:8px"><strong>Theme${ctx.isHost ? '' : `: ${esc(T.name)}`}</strong>${themePicker(ctx)}</div>
+    <details class="ph-how"><summary>How ${esc(T.items)} score</summary>${rulesList(T)}</details>
+    <p class="small muted">${n >= 2 ? `${Math.min(n, MAX_SEATS)} players: ${handSizeFor(Math.min(n, MAX_SEATS))} ${T.items} each round.` : '2 to 10 players.'} Same scoring in every theme.</p>`;
 }
 
 /* ---------- Host: deal, resolve turns, score ---------- */
@@ -244,13 +251,16 @@ async function nextRound(ctx) {
 export async function handle(act, el, ctx) {
   const { db, room, code, uid } = ctx;
   switch (act) {
-    case 'ph-select': ctx.ui.phSel = { rid: room.round.rid, id: el.dataset.card }; ctx.render(); break;
+    case 'ph-theme':
+      if (THEMES[el.dataset.theme]) await update(ref(db, `rooms/${code}/settings`), { theme: el.dataset.theme });
+      break;
+    case 'ph-select': ctx.ui.phSel = { rid: room.round.rid, id: el.dataset.card, t: Date.now() }; ctx.render(); break;
     case 'ph-keep': {
       const rid = room.round.rid;
       const id = ctx.ui.phSel?.rid === rid ? ctx.ui.phSel.id : null;
       const c = (hand.data?.cards || []).find((x) => x.id === id);
-      if (!c || hand.data?.rid !== rid) { ctx.toast('Tap a card first.'); return; }
-      ctx.ui.phKept = { rid, card: c };
+      if (!c || hand.data?.rid !== rid) { ctx.toast(`Tap one of the ${themeOf(room).items} first.`); return; }
+      ctx.ui.phKept = { rid, card: c, t: Date.now() };
       ctx.render();
       try {
         await set(ref(db, `private/${code}/plays/${uid}`), { rid, text: c.id });
@@ -258,7 +268,7 @@ export async function handle(act, el, ctx) {
       } catch (e) {
         console.error(e);
         ctx.ui.phKept = null;
-        ctx.toast("Couldn't keep that card. Try again.");
+        ctx.toast("Couldn't snag that. Try again.");
       }
       break;
     }
@@ -268,7 +278,7 @@ export async function handle(act, el, ctx) {
       break;
     }
     case 'ph-force':
-      if (confirm('Pick a random card for anyone who hasn\'t chosen, and pass the hands now?')) {
+      if (confirm('Snag something at random for anyone who hasn\'t chosen, and spin the table now?')) {
         busy.delete(`turn-${room.round.rid}`);
         once(`turn-${room.round.rid}`, () => resolveTurn(ctx, true));
       }
@@ -289,8 +299,9 @@ export async function handle(act, el, ctx) {
 function header(ctx, sub) {
   const { room } = ctx;
   const r = room.round || {};
+  const T = themeOf(room);
   return `<div class="row" style="justify-content:space-between;margin-bottom:12px">
-    <div><p class="small muted">${esc(room.name)} · Pass the Hand</p><p style="font-weight:800">${sub || `Round ${r.n} of ${ROUNDS} · pass ${dirWord(r.dir)}`}</p></div>
+    <div><p class="small muted">${esc(room.name)} · Spin &amp; Snag · ${esc(T.name)}</p><p style="font-weight:800">${sub || `Round ${r.n} of ${ROUNDS} · spins ${dirWord(r.dir)}`}</p></div>
     <div class="row" style="gap:8px"><span class="badge">Code ${esc(ctx.code)}</span></div>
   </div>`;
 }
@@ -304,12 +315,13 @@ function neighbors(r, uid) {
 }
 
 function progressDots(r) {
-  const turns = r.size - 1; // the last card is automatic
-  return `<span class="ph-dots" aria-label="Pick ${r.turn} of ${turns}">${Array.from({ length: turns }, (_, i) => `<i class="${i + 1 < r.turn ? 'on' : i + 1 === r.turn ? 'now' : ''}"></i>`).join('')}</span>`;
+  const turns = r.size - 1; // the last one is automatic
+  return `<span class="ph-dots" aria-label="Snag ${r.turn} of ${turns}">${Array.from({ length: turns }, (_, i) => `<i class="${i + 1 < r.turn ? 'on' : i + 1 === r.turn ? 'now' : ''}"></i>`).join('')}</span>`;
 }
 
 function otherCabinets(ctx) {
   const { room, uid } = ctx;
+  const T = themeOf(room);
   const r = room.round;
   const nb = neighbors(r, uid);
   const done = room.done || {};
@@ -321,29 +333,37 @@ function otherCabinets(ctx) {
     const s = scoreCabinet(cards);
     const tag = u === nb.to && u === nb.from ? 'You pass to each other' : u === nb.to ? 'You pass to them' : u === nb.from ? 'Passes to you' : '';
     const away = room.players?.[u] && !room.players[u].online;
-    const status = room.status === 'draft' ? (done[u] ? '<span class="ph-ready">Chosen</span>' : `<span class="ph-thinking">${away ? 'Away' : 'Choosing'}</span>`) : '';
+    const status = room.status === 'draft' ? (done[u] ? '<span class="ph-ready">Snagged</span>' : `<span class="ph-thinking">${away ? 'Away' : 'Choosing'}</span>`) : '';
     return `<div class="ph-other">
       <div class="row" style="justify-content:space-between;gap:8px">
         <span class="row" style="gap:8px">${token(colorOf(room, u), 26)}<strong>${esc(nameOf(room, u))}</strong>${tag ? `<span class="ph-tag">${tag}</span>` : ''}</span>
-        <span class="row" style="gap:8px">${status}<span class="small muted">${s.total} this round · ${crownTxt((room.crowns?.[u] || 0) + s.crowns)}</span></span>
+        <span class="row" style="gap:8px">${status}<span class="small muted">${s.total} this round · ${(room.crowns?.[u] || 0) + s.crowns} ${esc(T.cols.crowns.toLowerCase())}</span></span>
       </div>
-      ${cabinet(cards)}
+      ${cabinet(T, cards)}
     </div>`;
   }).join('')}</div>`;
 }
 
-function myScoreLine(cards, crownsBefore) {
+function myScoreLine(T, cards, crownsBefore) {
   const s = scoreCabinet(cards);
+  const c = T.cols;
   const bits = [
-    s.gems && `gems ${s.gems}`, s.maps && `maps ${s.maps}`, s.chests && `chests ${s.chests > 0 ? s.chests : `−${Math.abs(s.chests)}`}`,
-    s.coins && `coins ${s.coins}`, s.lanterns && `lanterns ${s.lanterns}`,
+    s.gems && `${c.gems.toLowerCase()} ${s.gems}`, s.maps && `${c.maps.toLowerCase()} ${s.maps}`,
+    s.chests && `${c.chests.toLowerCase()} ${s.chests > 0 ? s.chests : `−${Math.abs(s.chests)}`}`,
+    s.coins && `${c.coins.toLowerCase()} ${s.coins}`, s.lanterns && `${c.lanterns.toLowerCase()} ${s.lanterns}`,
   ].filter(Boolean);
-  const warn = s.locked ? ` <span class="ph-warn">${s.locked} chest${s.locked > 1 ? 's' : ''} without a key</span>` : '';
-  return `<p class="ph-score"><span class="ph-big">${s.total}</span> <span class="muted small">this round${bits.length ? ` (${bits.join(', ')})` : ''} · ${crownsBefore + s.crowns} crown${crownsBefore + s.crowns === 1 ? '' : 's'} all game</span>${warn}</p>`;
+  const warn = s.locked ? ` <span class="ph-warn">${esc(T.lockedWarn(s.locked))}</span>` : '';
+  return `<p class="ph-score"><span class="ph-big">${s.total}</span> <span class="muted small">this round${bits.length ? ` (${bits.join(', ')})` : ''} · ${crownsBefore + s.crowns} ${esc(c.crowns.toLowerCase())} all game</span>${warn}</p>`;
 }
+
+// When each new hand first showed up on this phone, so its arrival animation
+// keeps going smoothly across live redraws instead of restarting.
+let arrived = { rid: '', t: 0 };
+const ARRIVE_MS = 2600;
 
 function draftScreen(ctx) {
   const { room, uid } = ctx;
+  const T = themeOf(room);
   const r = room.round;
   const seated = r.seats.includes(uid);
   const nb = neighbors(r, uid);
@@ -352,49 +372,70 @@ function draftScreen(ctx) {
     const waiting = r.seats.filter((u) => !room.done?.[u]);
     const awayWaiting = waiting.filter((u) => !room.players?.[u]?.online);
     if (!waiting.length) return '';
-    return `<div class="row" style="justify-content:center;gap:8px;margin-top:4px"><button class="btn small" data-action="ph-force">${awayWaiting.length ? 'Pick for players who are away' : 'Pick for anyone still choosing'}</button></div>`;
+    return `<div class="row" style="justify-content:center;gap:8px;margin-top:4px"><button class="btn small" data-action="ph-force">${awayWaiting.length ? 'Snag for players who are away' : 'Snag for anyone still choosing'}</button></div>`;
   })() : '';
 
   if (!seated) {
     return `${header(ctx)}
     <div class="grid-2">
-      <main class="card stack pop"><h2>You're watching this round</h2><p class="muted">You'll be dealt in when the next round starts.</p>${tools}</main>
-      <section class="card stack pop"><h2>Cabinets</h2>${otherCabinets(ctx)}</section>
+      <main class="card stack pop"><h2>You're watching this round</h2><p class="muted">You'll get a seat at the table when the next round starts.</p>${tools}</main>
+      <section class="card stack pop"><h2>Around the table</h2>${otherCabinets(ctx)}</section>
     </div>`;
   }
 
+  const now = Date.now();
   const h = watchHand(ctx);
   const fresh = h && h.rid === r.rid;
-  const kept = ctx.ui.phKept?.rid === r.rid ? ctx.ui.phKept.card : null;
-  const chose = room.done?.[uid] || kept;
-  const sel = ctx.ui.phSel?.rid === r.rid ? ctx.ui.phSel.id : null;
+  if (fresh && arrived.rid !== h.rid) arrived = { rid: h.rid, t: now };
+  const arriveLate = fresh ? now - arrived.t : 0;
+  const kept = ctx.ui.phKept?.rid === r.rid ? ctx.ui.phKept : null;
+  const chose = !!(room.done?.[uid] || kept);
+  const sel = ctx.ui.phSel?.rid === r.rid ? ctx.ui.phSel : null;
   const cards = fresh ? h.cards || [] : [];
-  const selCard = cards.find((c) => c.id === sel);
+  const selCard = cards.find((c) => c.id === sel?.id);
   const auto = room.autoPicked?.[uid];
+  const waitingOn = r.seats.filter((u) => u !== uid && !room.done?.[u]).map((u) => nameOf(room, u));
 
-  let handBlock;
-  if (!fresh) handBlock = '<p class="muted center ph-wait">Passing hands…</p>';
+  const stage = scene({
+    T, cards, fresh, chose,
+    selId: chose ? null : sel?.id, selLate: sel ? now - (sel.t || 0) : 9999,
+    keptId: chose ? (kept?.card.id || null) : null, keptLate: kept ? now - (kept.t || 0) : 9999,
+    arriveLate: arriveLate < ARRIVE_MS ? arriveLate : null,
+    from: nameOf(room, nb.from), to: nameOf(room, nb.to), dir: r.dir, now,
+  });
+
+  let detail;
+  if (!fresh) detail = '';
   else if (chose) {
-    handBlock = `<div class="ph-kept">${kept ? card(kept) : ''}
-      <div class="stack" style="gap:6px"><strong>Kept${kept ? `: ${esc(cardName(kept))}` : ''}.</strong><span class="muted small">Waiting for the others, then you'll pass ${dirWord(r.dir)} to ${esc(nameOf(room, nb.to))} and get ${esc(nameOf(room, nb.from))}'s hand.</span>
+    const k = kept?.card;
+    detail = `<div class="ph-detail kept">${k ? card(T, k) : ''}
+      <div class="stack" style="gap:6px"><strong>Snagged${k ? `: ${esc(cardName(T, k))}` : ''}!</strong>
+      <span class="muted small">${waitingOn.length ? `Waiting on ${esc(waitingOn.join(', '))}. ` : ''}Then the ${esc(T.sceneName)} spins your leftovers to ${esc(nameOf(room, nb.to))}, and ${esc(nameOf(room, nb.from))}'s come to you.</span>
       <button class="linkish" data-action="ph-undo" style="align-self:flex-start">Change my mind</button></div></div>`;
+  } else if (selCard) {
+    detail = `<div class="ph-detail">${card(T, selCard)}
+      <div class="stack" style="gap:10px;flex:1"><span class="muted small">The rest spin ${dirWord(r.dir)} to <strong>${esc(nameOf(room, nb.to))}</strong>.</span>
+      <button class="btn primary block" data-action="ph-keep">Snag the ${esc(cardName(T, selCard).toLowerCase())}</button></div></div>`;
   } else {
-    handBlock = `<p class="small muted">Tap a card to keep. The rest go ${dirWord(r.dir)} to <strong>${esc(nameOf(room, nb.to))}</strong>.</p>
-      <div class="ph-hand" role="group" aria-label="Your hand">${cards.map((c) => card(c, { action: 'ph-select', pressed: c.id === sel })).join('')}</div>
-      <button class="btn primary block" data-action="ph-keep" ${selCard ? '' : 'disabled'}>${selCard ? `Keep the ${esc(cardName(selCard).toLowerCase())}` : 'Pick a card to keep'}</button>`;
+    detail = `<div class="ph-detail empty"><p class="muted small">Tap something ${esc(T.where)} to take a closer look, then snag it.</p>
+      <button class="btn primary block" disabled>Pick one to snag</button></div>`;
   }
+
+  const last = mine[mine.length - 1];
+  const freshCab = last && fresh && arriveLate < 1800 && r.turn > 1 ? { id: last.id, late: -Math.max(0, arriveLate - 500) } : null;
 
   return `${header(ctx)}
   <div class="grid-2 ph-grid">
     <main class="card stack pop">
-      <div class="row" style="justify-content:space-between"><h2>Your hand</h2>${progressDots(r)}</div>
-      ${auto ? '<p class="banner small">You were away, so a card was picked for you last turn.</p>' : ''}
-      ${handBlock}
+      <div class="row" style="justify-content:space-between"><h2>${chose ? 'Snagged!' : 'Your turn to snag'}</h2>${progressDots(r)}</div>
+      ${auto ? '<p class="banner small">You were away, so something was snagged for you last turn.</p>' : ''}
+      ${stage}
+      ${detail}
       ${tools}
       <div class="ph-mine">
-        <div class="row" style="justify-content:space-between"><h3>Your cabinet</h3><details class="ph-how inline"><summary>Scoring</summary>${rulesList()}</details></div>
-        ${myScoreLine(mine, room.crowns?.[uid] || 0)}
-        ${cabinet(mine)}
+        <div class="row" style="justify-content:space-between"><h3>Your ${esc(T.pile)}</h3><details class="ph-how inline"><summary>Scoring</summary>${rulesList(T)}</details></div>
+        ${myScoreLine(T, mine, room.crowns?.[uid] || 0)}
+        ${cabinet(T, mine, { fresh: freshCab })}
       </div>
     </main>
     <section class="card stack pop">
@@ -413,38 +454,41 @@ function standings(room, highlightRound) {
 
 function scoredScreen(ctx) {
   const { room } = ctx;
+  const T = themeOf(room);
   const r = room.round;
   const last = r.n >= ROUNDS;
   const rows = r.seats.map((u) => ({ u, b: room.breakdown?.[u] || {} })).sort((a, b) => (b.b.total || 0) - (a.b.total || 0));
   const fmt = (v) => (v ? (v < 0 ? `−${Math.abs(v)}` : v) : '·');
+  const crownWord = T.cols.crowns.toLowerCase();
   return `${header(ctx, `Round ${r.n} of ${ROUNDS} · scores`)}
   <div class="grid-2">
     <main class="card stack pop">
-      <h2>Round ${r.n} cabinets</h2>
-      <div class="ph-table-wrap"><table class="ph-table">
-        <thead><tr><th scope="col">Player</th>${th('Gems', { k: 'gem', v: 'teal' })}${th('Maps', { k: 'map', v: 'W' })}${th('Chests', { k: 'chest' })}${th('Coins', { k: 'coin', v: 2 })}${th('Lanterns', { k: 'lantern' })}${last ? th('Crowns', { k: 'crown' }) : ''}<th scope="col">Total</th></tr></thead>
+      <h2>Round ${r.n}: every ${esc(T.pile)}</h2>
+      <div class="ph-table-wrap"><table class="ph-table t-${T.id}">
+        <thead><tr><th scope="col">Player</th>${th(T, 'gems', { k: 'gem', v: 'teal' })}${th(T, 'maps', { k: 'map', v: 'W' })}${th(T, 'chests', { k: 'chest' })}${th(T, 'coins', { k: 'coin', v: 2 })}${th(T, 'lanterns', { k: 'lantern' })}${last ? th(T, 'crowns', { k: 'crown' }) : ''}<th scope="col">Total</th></tr></thead>
         <tbody>${rows.map(({ u, b }) => `<tr><th scope="row"><span class="row" style="gap:6px;flex-wrap:nowrap">${token(colorOf(room, u), 22)}${esc(nameOf(room, u))}</span></th>
           <td>${fmt(b.gems)}</td><td>${fmt(b.maps)}</td><td>${fmt(b.chests)}</td><td>${fmt(b.coins)}</td><td>${fmt(b.lanterns)}</td>${last ? `<td>${fmt(room.crownBonus?.[u])}</td>` : ''}<td><strong>${(b.total || 0) + (last ? room.crownBonus?.[u] || 0 : 0)}</strong></td></tr>`).join('')}</tbody>
       </table></div>
-      <p class="small muted">${last ? `Crowns all game: ${r.seats.map((u) => `${esc(nameOf(room, u))} ${room.crowns?.[u] || 0}`).join(', ')}. Most +${CROWN_FIRST}, second +${CROWN_SECOND}.` : `Crowns carry over. So far: ${r.seats.map((u) => `${esc(nameOf(room, u))} ${room.crowns?.[u] || 0}`).join(', ')}.`}</p>
-      <details class="ph-how"><summary>See every cabinet</summary><div class="stack" style="gap:12px;margin-top:10px">${r.seats.map((u) => `<div><p class="row" style="gap:6px">${token(colorOf(room, u), 20)}<strong>${esc(nameOf(room, u))}</strong></p>${cabinet(room.tableau?.[u] || [])}</div>`).join('')}</div></details>
+      <p class="small muted">${last ? `${esc(T.cols.crowns)} all game: ${r.seats.map((u) => `${esc(nameOf(room, u))} ${room.crowns?.[u] || 0}`).join(', ')}. Most +${CROWN_FIRST}, second +${CROWN_SECOND}.` : `${esc(T.cols.crowns)} carry over. So far: ${r.seats.map((u) => `${esc(nameOf(room, u))} ${room.crowns?.[u] || 0}`).join(', ')}.`}</p>
+      <details class="ph-how"><summary>See what everyone snagged</summary><div class="stack" style="gap:12px;margin-top:10px">${r.seats.map((u) => `<div><p class="row" style="gap:6px">${token(colorOf(room, u), 20)}<strong>${esc(nameOf(room, u))}</strong></p>${cabinet(T, room.tableau?.[u] || [])}</div>`).join('')}</div></details>
     </main>
     <section class="card stack pop">
       <h2>Standings</h2>
       ${standings(room, true)}
-      ${ctx.isHost ? `<button class="btn primary block" data-action="ph-next">${last ? 'See the winner' : `Deal round ${r.n + 1}`}</button>`
-        : `<p class="banner center">${esc(nameOf(room, room.host))} ${last ? 'reveals the winner' : 'deals the next round'}.</p>`}
-      ${last ? '' : `<p class="small muted center">Round ${r.n + 1} passes ${dirWord(-r.dir)}.</p>`}
+      ${ctx.isHost ? `<button class="btn primary block" data-action="ph-next">${last ? 'See the winner' : `Spin up round ${r.n + 1}`}</button>`
+        : `<p class="banner center">${esc(nameOf(room, room.host))} ${last ? 'reveals the winner' : 'starts the next round'}.</p>`}
+      ${last ? '' : `<p class="small muted center">Round ${r.n + 1} spins ${dirWord(-r.dir)}. ${esc(crownWord[0].toUpperCase() + crownWord.slice(1))} stay with you.</p>`}
     </section>
   </div>`;
 }
 
 function overScreen(ctx) {
   const { room } = ctx;
+  const T = themeOf(room);
   const rows = Object.keys(room.totals || {}).map((u) => ({ u, s: room.totals[u] || 0 })).sort((a, b) => b.s - a.s);
   const top = rows[0]?.s ?? 0;
   const winners = rows.filter((x) => x.s === top);
-  // Ties go to the player with more crowns.
+  // Ties go to the player with more crowns (cupcakes, sunglasses).
   const most = Math.max(0, ...winners.map((w) => room.crowns?.[w.u] || 0));
   const champs = winners.length > 1 ? winners.filter((w) => (room.crowns?.[w.u] || 0) === most) : winners;
   const hist = Object.entries(room.history || {});
@@ -453,15 +497,15 @@ function overScreen(ctx) {
     <section class="card stack pop center">
       <div class="row" style="justify-content:center">${champs.map((w) => token(colorOf(room, w.u), 72, nameOf(room, w.u))).join('')}</div>
       <h1>${champs.map((w) => esc(nameOf(room, w.u))).join(' and ')} ${champs.length > 1 ? 'win' : 'wins'}!</h1>
-      ${winners.length > 1 && champs.length < winners.length ? '<p class="small muted">Tied on points, won on crowns.</p>' : ''}
+      ${winners.length > 1 && champs.length < winners.length ? `<p class="small muted">Tied on points, won on ${esc(T.cols.crowns.toLowerCase())}.</p>` : ''}
       ${standings(room)}
       ${ctx.isHost ? '<button class="btn primary block" data-action="ph-again">Play again</button>' : `<p class="banner">${esc(nameOf(room, room.host))} can start another game.</p>`}
       <a class="linkish" href="#/">Back to the hub</a>
     </section>
     <section class="card stack pop">
-      <h2>Best cabinet each round</h2>
+      <h2>Best ${esc(T.pile)} each round</h2>
       ${hist.length ? `<div class="stack" style="gap:8px">${hist.map(([n, h]) => `<div class="score-row">${token(colorOf(room, h.best), 26)}<span class="grow">Round ${esc(n)}: ${esc(nameOf(room, h.best))}</span><span class="pts">${h.pts}</span></div>`).join('')}</div>` : '<p class="muted">No rounds were finished.</p>'}
-      <details class="ph-how"><summary>How cards score</summary>${rulesList()}</details>
+      <details class="ph-how"><summary>How ${esc(T.items)} score</summary>${rulesList(T)}</details>
     </section>
   </div>`;
 }
