@@ -434,7 +434,7 @@ function homeScreen() {
       </div>
       <div class="stack" style="gap:20px">
         <div class="hero-actions">
-          <a class="btn primary big" href="#/new">${icons.plus} Start a table</a>
+          <a class="btn primary big" href="#/new" data-action="choose-new-game" data-game="">${icons.plus} Start a table</a>
           <a class="btn glass big" href="#/join">${icons.key} Join with a code</a>
         </div>
         <div class="hero-foot"><div class="parade" aria-hidden="true">${COLORS.map((c) => token(c.id, 26)).join('')}</div><span>No sign-up. Just a name and a color.</span></div>
@@ -465,7 +465,7 @@ function homeScreen() {
     <section class="games-wrap">
       <div class="section-head"><div><p class="kicker">The collection</p><h2>Games</h2></div></div>
       ${shelfChips(ready)}
-      <div class="shelf featured">${shown.map((g) => gameTile(g, g.external ? `href="${g.external}" target="_blank" rel="noopener"` : `href="#/new" data-action="choose-new-game" data-game="${g.id}"`)).join('')}</div>
+      ${cat === 'all' ? shelfRows(ready) : `<div class="shelf featured">${shown.map(homeTile).join('')}</div>`}
       <div class="section-head soon-head"><h3>Coming soon</h3><span class="small muted">In the workshop</span></div>
       <div class="soon-row">${soon.map((g) => `
         <div class="soon-tile" style="--grad:${g.grad}">
@@ -501,6 +501,23 @@ function shelfChips(ready) {
   return `<div class="filter-row" role="group" aria-label="Filter games by type">${chip('all', 'All', ready.length)}${shelves.map((c) => chip(c.id, c.name, c.n)).join('')}</div>`;
 }
 
+const homeTile = (g) => gameTile(g, g.external ? `href="${g.external}" target="_blank" rel="noopener"` : `href="#/new" data-action="choose-new-game" data-game="${g.id}"`);
+
+// Under "All": one labeled row per category. A game in two categories shows in both.
+function shelfRows(ready) {
+  const rows = CATEGORIES.map((c) => ({ ...c, games: ready.filter((g) => gameCats(g.id).includes(c.id)) }));
+  const loose = ready.filter((g) => !gameCats(g.id).length);
+  if (loose.length) rows.push({ id: 'more', name: 'More games', games: loose });
+  return rows.filter((r) => r.games.length).map((r) => `
+    <section class="shelf-row" aria-labelledby="shelf-${r.id}">
+      <div class="shelf-head">
+        <h3 id="shelf-${r.id}">${esc(r.name)}<span class="shelf-count">${r.games.length}</span></h3>
+        ${r.id === 'more' ? '' : `<button type="button" class="linkish shelf-more" data-action="pick-shelf" data-shelf="${r.id}">View ${icons.arrow}</button>`}
+      </div>
+      <div class="shelf">${r.games.map(homeTile).join('')}</div>
+    </section>`).join('');
+}
+
 // "2 to 8 players · 15 min" becomes two small tags with icons.
 function metaTags(meta) {
   const [players, time] = String(meta || '').split(' · ');
@@ -518,6 +535,25 @@ function gameTile(g, attrs, pressed) {
       <p class="game-meta">${metaTags(g.meta)}${pressed === undefined && g.ready ? `<span class="play-chip">Play ${icons.arrow}</span>` : ''}</p>
     </div>
   </${tag}>`;
+}
+
+// The game this table is for, with a way to switch.
+function gamePickBlock(playable, gameId) {
+  const g = gameById(gameId);
+  return `<div class="picked-game" style="--grad:${g.grad || 'var(--ink)'}">
+    <span class="picked-art">${gameArt[g.art] || ''}</span>
+    <span class="grow"><strong>${esc(g.name)}</strong><span class="small muted">${esc(g.blurb)}</span>${metaTags(g.meta)}</span>
+    ${playable.length > 1 ? `<button type="button" class="btn small" data-action="change-game">Change</button>` : ''}
+  </div>`;
+}
+
+// One compact row per game on the Pick a game list.
+function pickRow(g, on) {
+  return `<button type="button" class="pick-row" data-action="choose-new-game" data-game="${g.id}" aria-pressed="${on}" style="--grad:${g.grad || 'var(--ink)'}">
+    <span class="picked-art">${gameArt[g.art] || ''}</span>
+    <span class="grow"><strong>${esc(g.name)}</strong><span class="small muted">${esc(g.blurb)}</span>${metaTags(g.meta)}</span>
+    <span class="pick-go">${icons.arrow}</span>
+  </button>`;
 }
 
 function privacyPicker(isPrivate, action) {
@@ -546,14 +582,22 @@ function createScreen() {
     <a class="linkish center" href="#/">Back</a>
   </main>`;
   }
-  const gameId = state.ui.newGame && GAME_MODULES[state.ui.newGame] ? state.ui.newGame : playable[0].id;
+  const chosen = state.ui.newGame && GAME_MODULES[state.ui.newGame] ? state.ui.newGame : null;
+  // No game picked yet (they pressed Start a table): show the list first, nothing else.
+  if (!chosen || state.ui.pickingGame) {
+    return `${topbar()}
+  <main class="card stack pop" style="max-width:820px;margin:0 auto">
+    <h1>Pick a game</h1>
+    <div class="pick-list">${playable.map((g) => pickRow(g, g.id === chosen)).join('')}</div>
+    <a class="linkish center" href="#/">Back</a>
+  </main>`;
+  }
+  const gameId = chosen;
   const deck = state.ui.newDeck || 'family';
   return `${topbar()}
   <main class="card stack pop" style="max-width:720px;margin:0 auto">
     <h1>Start a table</h1>
-    <div class="stack" style="gap:8px"><strong>Pick a game</strong>
-      <div class="shelf">${playable.map((g) => gameTile(g, `data-action="choose-new-game" data-game="${g.id}"`, g.id === gameId)).join('')}</div>
-    </div>
+    ${gamePickBlock(playable, gameId)}
     <label class="field">Table name
       <input type="text" id="table-name" maxlength="40" placeholder="${esc(state.profile.name)}'s table" value="${esc(state.drafts['table-name'] || '')}">
     </label>
@@ -740,7 +784,7 @@ app.addEventListener('click', (e) => {
   const el = e.target.closest('[data-action]');
   if (!el) return;
   const act = el.dataset.action;
-  if (el.tagName === 'A' && act === 'choose-new-game') { state.ui.newGame = el.dataset.game; return; }
+  if (el.tagName === 'A' && act === 'choose-new-game') { state.ui.newGame = el.dataset.game || null; state.ui.pickingGame = !el.dataset.game; return; }
   e.preventDefault();
   handle(act, el);
 });
@@ -766,7 +810,8 @@ async function handle(act, el) {
       state.ui.shelf = el.dataset.shelf;
       try { localStorage.setItem(SHELF_KEY, el.dataset.shelf); } catch {}
       render(); break;
-    case 'choose-new-game': state.ui.newGame = el.dataset.game; render(); break;
+    case 'choose-new-game': state.ui.newGame = el.dataset.game; state.ui.pickingGame = false; render(); window.scrollTo(0, 0); break;
+    case 'change-game': state.ui.pickingGame = true; render(); window.scrollTo(0, 0); break;
     case 'new-deck': state.ui.newDeck = el.dataset.level; render(); break;
     case 'new-rounds': state.ui.newRounds = Number(el.dataset.n); render(); break;
     case 'create': createTable(); break;
