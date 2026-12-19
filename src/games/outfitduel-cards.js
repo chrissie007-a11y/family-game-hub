@@ -44,7 +44,7 @@ function topShape({ neck = 78, sl = 'long', hem = 208, w = 0 } = {}) {
     if (sl === 'long') h.push(['Q', 56 - w, 85, 53 - w, 110], ['L', 44 - w, 160], ['L', 39 - w, 225], ['L', 56, 228], ['L', 61, 164], ['L', 67, 118]);
     else h.push(['Q', 57 - w, 85, 54 - w, 106], ['L', 48 - w, 132], ['L', 62, 135], ['L', 67, 118]);
   }
-  h.push(['Q', 64 - w / 2, 150, 73 - w / 2, 172], ['L', 69 - w, hem], ['Q', 84, hem + 3, 100, hem + 3]);
+  h.push(['Q', 66.5 - w / 2, 150, 71 - w / 2, 172], ['L', 69.5 - w, hem], ['Q', 84, hem + 3, 100, hem + 3]);
   return sym(h);
 }
 const pantShape = ({ hem = 396, out = 78, inn = 97, flare = 0 }) => sym([['M', 100, 194], ['L', 73, 194], ['Q', 66.5, 206, 67, 226], ['Q', out - 4 - flare, Math.min(300, (226 + hem) / 2), out, hem], ['L', inn, hem], ['Q', inn + 1, Math.min(300, (hem + 236) / 2), 100, 236]]);
@@ -97,7 +97,7 @@ const TOPS = [
   { id: 'tank', x: 'm', n: 'tank top', t: ['Sporty', 'Street'], cws: [cw('White', C.white), cw('Black', C.black), cw('Red', C.red)],
     d: (f) => f.fab(topShape({ sl: 'none', neck: 94 })) + det('M90 72 Q92 90 100 94 Q108 90 110 72', f.dark, 2, 0.6) },
   { id: 'polo', n: 'polo', t: ['Preppy', 'Sporty'], cws: [cw('Navy', C.navy), cw('Pink', C.pink), cw('White', C.white), cw('Forest', C.forest), cw('Sky blue', C.sky), cw('Red', C.red), cw('Yellow', '#f3d36b', null, null, 'Loud'), cw('Black', C.black)],
-    d: (f) => f.fab(topShape({ sl: 'short' })) + f.fill(both('M90 71 L100 84 L95 93 L85 78 Z'), shade(f.c, 0.08)) + det('M100 84 L100 110', f.dark, 1.4, 0.8) + btns([94, 104], f.dark) + det(both('M47 128 L62 131'), f.dark, 2, 0.5) },
+    d: (f) => f.fab(topShape({ sl: 'short' })) + f.fill(both('M90 71 L100 84 L95 93 L85 78 Z'), shade(f.c, 0.08)) + det('M100 84 L100 110', f.dark, 1.4, 0.8) + btns([94, 104], f.dark) + det(both('M49.5 128.6 L61 131'), f.dark, 2, 0.5) },
   { id: 'oxford', n: 'oxford shirt', t: ['Preppy', 'Classy'], cws: [cw('White', C.white), cw('Sky blue', C.sky), cw('Pink', C.pink), cw('Blue striped', C.white, C.light, 'pin'), cw('Lilac', C.lilac), cw('Denim', C.denim, null, null, 'Street')],
     d: (f) => f.fab(topShape({ sl: 'long' })) + f.fill(both('M90 70 L100 86 L94 95 L84 77 Z'), shade(f.c, 0.06)) + det('M100 86 L100 210', f.dark, 1.2, 0.7) + btns([112, 136, 160, 184], f.dark) + det(FOLD_SLEEVE, f.dark, 1, 0.35) + det(both('M40 216 L55 218'), f.dark, 1.4, 0.6) },
   { id: 'rugby', n: 'rugby shirt', t: ['Preppy', 'Sporty'], cws: [cw('Navy and red', C.navy, C.red, 'rugby'), cw('Forest and cream', C.forest, C.cream, 'rugby'), cw('Burgundy and navy', C.burgundy, C.navy, 'rugby'), cw('Pink and white', C.pink, C.white, 'rugby'), cw('Yellow and navy', C.mustard, C.navy, 'rugby', 'Loud')],
@@ -382,7 +382,9 @@ function garment(card, defs) {
     fab: (d) => `<path d="${d}" fill="${v.c}"/>${pid ? `<path d="${d}" fill="url(#${pid})"/>` : ''}<path d="${d}" fill="url(#odvol)"/><path d="${d}" fill="url(#odsheen)"/><path d="${d}" fill="none" stroke="${line}" stroke-width="1.1" stroke-linejoin="round"/>`,
   };
   const svg = card.g.d(f);
-  return card.s === 'bottom' || WAISTED.has(card.g.id) ? mapSvg(svg, (x) => x, rise) : svg;
+  if (card.s === 'bottom' || WAISTED.has(card.g.id)) return mapSvg(svg, (x) => x, rise);
+  if (card.g.v === 'hand' || card.g.v === 'wrist') return mapSvg(svg, (x) => +(x - Math.sign(x - 100) * ARM_IN).toFixed(1), (y) => y);
+  return mapSvg(svg, armIn, (y) => y);
 }
 
 /* ---------- Women's figure ---------- */
@@ -403,7 +405,7 @@ function wpt(x, y) {
 }
 // Men's figure: a little broader through the shoulders and chest, slightly
 // narrower through the hips, so the build reads as a man's and not a column.
-const MT = [[0, 1], [66, 1], [82, 1.07], [124, 1.05], [172, 1.0], [214, 0.97], [440, 0.98]];
+const MT = [[0, 1], [66, 1], [82, 1.07], [118, 1.05], [150, 0.98], [172, 0.98], [214, 0.97], [440, 0.98]];
 function mpt(x, y) {
   const dx = x - 100;
   if (Math.abs(dx) > 34.5 && y > 78 && y < 298) return +(x + Math.sign(dx) * 2.4).toFixed(1);
@@ -442,6 +444,10 @@ const shape = (svg, sex) => { const w = sex === 'w' ? wpt : mpt; return mapSvg(s
 // to the natural waist (y 174) while the crotch and legs stay where they are.
 const rise = (y) => +(y <= 194 ? y - 20 : y < 236 ? 174 + ((y - 194) * 62) / 42 : y).toFixed(1);
 const WAISTED = new Set(['belt', 'fanny']);
+// Arms hang closer to the body (real arms fall nearly straight beside the
+// hips): everything out past the torso below the shoulder swings in a little.
+const ARM_IN = 6;
+const armIn = (x, y) => { const dx = x - 100; return Math.abs(dx) > 34.5 && y > 100 && y < 252 ? +(x - Math.sign(dx) * ARM_IN * Math.min(1, (y - 100) / 125)).toFixed(1) : x; };
 
 const SHEEN = '<linearGradient id="odsheen" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".14"/></linearGradient>'
   + '<linearGradient id="odvol" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#000" stop-opacity=".16"/><stop offset=".22" stop-color="#000" stop-opacity="0"/><stop offset=".78" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".18"/></linearGradient>';
@@ -453,8 +459,8 @@ function body(tone, ghost, sex) {
   const ln = ghost ? '#cfd5df' : shade(sk, -0.28);
   const fill = ghost ? sk : 'url(#odskin)';
   const torso = sym([['M', 100, 50], ['L', 92.5, 50], ['L', 92.5, 60], ['Q', 92, 71, 85, 75.5], ['Q', 75, 77.5, 68, 83], ['Q', 66, 98, 67, 114], ['Q', 66, 150, 76, 172], ['Q', 68, 190, 68, 208], ['Q', 72, 260, 78, 300], ['Q', 82, 350, 84, 392], ['L', 85, 410], ['L', 96, 410], ['L', 95, 392], ['Q', 97, 340, 97, 300], ['Q', 98, 260, 100, 232]]);
-  const arm = both('M68 83 Q58 86 55 110 Q50 135 48 160 Q45 194 43 226 L54 228 Q56 196 59 162 Q62 140 66 116 Z');
-  const hands = both('M43 224 Q40 238 46 246 Q53 245 54 236 L54 226 Z');
+  const arm = both('M68 83 Q58 86 55 110 Q51 135 49.5 160 Q47 194 45.5 224 L52.5 226 Q55 196 58.5 162 Q62 140 66 116 Z');
+  const hands = both('M45.5 222 Q41.5 236 46.5 245 Q53 245 53.5 235 L52.5 224 Z');
   const fingers = both('M45 238 Q47 243 50 244 M51 236 L52 242');
   const feet = both('M83 404 Q83 398 89 398 Q95 398 96 404 L97 414 Q89 418 81 414 Z');
   const p = (d) => `<path d="${d}" fill="${fill}" stroke="${ln}" stroke-width="1" stroke-linejoin="round"/>`;
@@ -468,9 +474,9 @@ function body(tone, ghost, sex) {
   } else if (!ghost) {
     front = `<path d="M83.6 38 Q80.6 22 88 15.5 Q96 9.5 106 11 Q117.5 13 117.6 26 Q118 32 116.4 38 Q115.6 30 112.6 25.6 Q105 27.6 96 25 Q90.5 24 88.2 27.6 Q85.4 31.5 83.6 38 Z" fill="${hc}"/>` + det('M89 18.5 Q97 13 108 14.5 M91 22 Q100 17.5 113 20.5 M95 24.5 Q103 21.5 112.5 24', shade(hc, 0.35), 0.9, 0.55);
   }
-  const face = ghost ? '' : `<ellipse cx="84.2" cy="40" rx="2.3" ry="4.6" fill="${fill}" stroke="${ln}" stroke-width=".8"/><ellipse cx="115.8" cy="40" rx="2.3" ry="4.6" fill="${fill}" stroke="${ln}" stroke-width=".8"/>`;
-  const head = `<ellipse cx="100" cy="38" rx="${((w ? 14.8 : 15.5) * HEAD).toFixed(1)}" ry="${((w ? 19.4 : 20) * HEAD).toFixed(1)}" fill="${fill}" stroke="${ln}" stroke-width="1"/>`;
-  const shadow = ghost ? '' : det('M92 66 Q100 73 108 66', '#000', 2, 0.12) + det('M86 82 Q93 86 98 84 M102 84 Q107 86 114 82', ln, 1, 0.35) + det(both('M82 296 Q86 300 90 296'), ln, 1, 0.3) + det(fingers, ln, 0.7, 0.45) + det(both('M54 160 Q57 158 60 160'), ln, 0.8, 0.25);
+  const ear = (a) => (ghost ? '' : `<ellipse cx="84.2" cy="40" rx="2.3" ry="4.6" ${a}/><ellipse cx="115.8" cy="40" rx="2.3" ry="4.6" ${a}/>`);
+  const head = (a) => `<ellipse cx="100" cy="38" rx="${((w ? 14.8 : 15.5) * HEAD).toFixed(1)}" ry="${((w ? 19.4 : 20) * HEAD).toFixed(1)}" ${a}/>`;
+  const shadow = ghost ? '' : det('M93 66 Q100 71 107 66', '#000', 3, 0.08) + det(fingers, ln, 0.6, 0.3);
   // Face: brows, almond eyes, nose shading and lips, kept soft so it reads at phone size.
   const eye = 'M90.4 37.2 Q93.4 34.6 96.6 36.9 Q93.6 38.9 90.4 37.2 Z';
   const lip = w ? '#b4645f' : shade(sk, -0.22);
@@ -483,8 +489,15 @@ function body(tone, ghost, sex) {
     + det('M98.8 38.5 Q98 43.6 97.2 45.4 Q99 46.9 101.2 46.4', shade(sk, -0.35), 0.9, 0.55)
     + `<path d="M95.3 50.4 Q97.8 48.9 100 49.7 Q102.2 48.9 104.7 50.4 Q100 51.3 95.3 50.4 Z" fill="${shade(lip, -0.1)}"/>`
     + `<path d="M95.6 50.6 Q100 54.4 104.4 50.6 Q100 51.5 95.6 50.6 Z" fill="${lip}" opacity="${w ? 1 : 0.8}"/>`
-    + det(both('M88 77.5 Q81 76.6 75 79.5'), shade(sk, -0.3), 0.9, 0.35);
-  const svg = back + p(arm) + p(hands) + p(torso) + p(feet) + face + head + feat + front + shadow;
+    ;
+  // One outline around the whole body: every part's outline is drawn first and
+  // all the skin on top, so there are no seams where the neck, arms and torso meet.
+  const parts = [arm, hands, torso, feet];
+  const edge = `fill="none" stroke="${ln}" stroke-width="2" stroke-linejoin="round"`;
+  const skin = `fill="${fill}"`;
+  const svg0 = back + parts.map((d) => `<path d="${d}" ${edge}/>`).join('') + ear(edge) + head(edge)
+    + parts.map((d) => `<path d="${d}" ${skin}/>`).join('') + ear(skin) + head(skin) + feat + front + shadow;
+  const svg = mapSvg(svg0, armIn, (y) => y);
   return shape(svg, sex);
 }
 
