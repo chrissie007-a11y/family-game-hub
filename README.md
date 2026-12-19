@@ -12,6 +12,15 @@ prompt and answer cards. Code: `src/games/fillblank.js`, cards in
 Who Said That? was built first and removed on Dec 18, 2026 (Chrissie didn't
 love it); it is in the git history (commit bc1f223) if ever wanted back.
 
+**Last Card** (built Dec 19, 2026): an original shedding card game in the
+Uno style. Match the top card by suit or number; Skip, Flip (reverse), Draw 2,
+Wild and Wild Draw 4. Tap "Last card!" at one card or anyone can catch you for
++2. Host picks one hand or first to 2/3 hands, and whether draw cards stack.
+Four suits with their own color and symbol (Tide, Ember, Sun, Night). No card
+level picker (no words on the cards). Code: `src/games/lastcard.js`. Moves go
+to `private/<code>/guesses/<uid>/<id>` (existing rule, so no rules change);
+the host's phone checks each move with `referee()` and deals.
+
 ## Accounts
 
 No account needed: players sign in anonymously and the device remembers
