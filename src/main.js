@@ -40,16 +40,56 @@ const state = {
 };if (usingEmulator) window.__hub = { state, render: () => render() };
 
 
+// The profile is kept in two places on this device: local storage and a
+// long-lived cookie. Some browsers clear one but not the other (privacy
+// cleaners, storage pressure), so either one is enough to remember you.
+const PROFILE_KEY = 'hub.profile';
+const PROFILE_COOKIE = 'hub_profile';
+const COOKIE_DAYS = 400; // the longest browsers allow
+
+function readCookie(name) {
+  const hit = document.cookie.split('; ').find((c) => c.startsWith(name + '='));
+  return hit ? decodeURIComponent(hit.slice(name.length + 1)) : null;
+}
+function writeCookie(name, value) {
+  const secure = location.protocol === 'https:' ? '; Secure' : '';
+  document.cookie = value == null
+    ? `${name}=; Max-Age=0; Path=/; SameSite=Lax${secure}`
+    : `${name}=${encodeURIComponent(value)}; Max-Age=${COOKIE_DAYS * 86400}; Path=/; SameSite=Lax${secure}`;
+}
+function validProfile(p) {
+  return p && typeof p.name === 'string' && p.name.trim() && typeof p.color === 'string' ? p : null;
+}
+function storeProfileLocally(p) {
+  const json = JSON.stringify({ name: p.name, color: p.color });
+  try { localStorage.setItem(PROFILE_KEY, json); } catch {}
+  try { writeCookie(PROFILE_COOKIE, json); } catch {}
+}
+function forgetProfileLocally() {
+  try { localStorage.removeItem(PROFILE_KEY); } catch {}
+  try { writeCookie(PROFILE_COOKIE, null); } catch {}
+}
+
 function loadProfile() {
-  try { return JSON.parse(localStorage.getItem('hub.profile')) || null; } catch { return null; }
+  let p = null;
+  try { p = validProfile(JSON.parse(localStorage.getItem(PROFILE_KEY))); } catch {}
+  if (!p) { try { p = validProfile(JSON.parse(readCookie(PROFILE_COOKIE))); } catch {} }
+  // Refresh both copies (and the cookie's expiry) on every visit.
+  if (p) storeProfileLocally(p);
+  return p;
 }
 function saveProfile(p, { remote = true } = {}) {
   state.profile = p;
-  localStorage.setItem('hub.profile', JSON.stringify(p));
-  if (remote && state.account?.google && state.uid) {
+  storeProfileLocally(p);
+  // Also keep a copy under this player's id, so a guest whose browser
+  // cleared the page's storage but kept the sign-in gets it back.
+  if (remote && state.uid) {
     set(ref(db, `users/${state.uid}/profile`), { name: p.name, color: p.color }).catch((e) => console.warn('profile save', e));
   }
 }
+
+// Ask the browser not to clear this site's storage when space runs low.
+try { navigator.storage?.persist?.().catch(() => {}); } catch {}
 
 /* ---------- Optional Google account ---------- */
 
@@ -59,11 +99,16 @@ function readAccount(user) {
 }
 
 // Signed in with Google: the saved profile wins; if there is none yet, save this device's one.
+// A guest only gets the saved copy back when this device has lost its own.
 async function syncAccountProfile() {
-  if (!state.account?.google) return;
+  if (!state.account?.google && state.profile) {
+    // Back up a guest profile made before this copy existed.
+    set(ref(db, `users/${state.uid}/profile`), { name: state.profile.name, color: state.profile.color }).catch(() => {});
+    return;
+  }
   try {
     const snap = await get(ref(db, `users/${state.uid}/profile`));
-    if (snap.exists()) saveProfile(snap.val(), { remote: false });
+    if (snap.exists() && validProfile(snap.val())) saveProfile(snap.val(), { remote: false });
     else if (state.profile) saveProfile(state.profile);
   } catch (e) { console.warn('profile load', e); }
 }
@@ -95,7 +140,7 @@ async function googleSignIn() {
 async function googleSignOut() {
   if (!confirm('Sign out of Google on this device? You will start fresh as a guest here.')) return;
   await signOutToGuest();
-  localStorage.removeItem('hub.profile');
+  forgetProfileLocally();
   location.hash = '#/';
   location.reload();
 }
