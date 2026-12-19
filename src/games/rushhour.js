@@ -261,7 +261,9 @@ export function hostTick(ctx) {
 
 /* ---------- Player actions ---------- */
 
-const local = { pending: new Set(), lockUntil: 0, lastEvent: 0, pick: null, tab: null, gameAt: 0 };
+// Sale, walk-out and wrong-pull messages show in the score bar at the top,
+// never as a pop-up, so they can't cover the size buttons.
+const local = { flash: null, pending: new Set(), lockUntil: 0, lastEvent: 0, pick: null, tab: null, gameAt: 0 };
 
 function needs(rh, sec, item, color) {
   let n = 0;
@@ -284,7 +286,7 @@ async function pull(ctx, item, color, size) {
   if (!hit) {
     local.lockUntil = Date.now() + WRONG_LOCK;
     try { navigator.vibrate?.(120); } catch { /* not supported */ }
-    ctx.toast('Nobody asked for that. Back on the shelf.');
+    local.flash = { text: 'Nobody asked for that. Back on the shelf.', kind: 'bad', at: Date.now() };
     ctx.render();
     setTimeout(() => ctx.render(), WRONG_LOCK + 50);
     return;
@@ -359,7 +361,7 @@ function playScreen(ctx) {
   if (ctx.isHost) setTimeout(hostLoop, 0);
 
   // A new shift: forget this phone's pending pulls.
-  if (local.gameAt !== room.gameAt) Object.assign(local, { gameAt: room.gameAt, pending: new Set(), lockUntil: 0, pick: null, tab: null, lastEvent: rh.last?.at || 0 });
+  if (local.gameAt !== room.gameAt) Object.assign(local, { gameAt: room.gameAt, flash: null, pending: new Set(), lockUntil: 0, pick: null, tab: null, lastEvent: rh.last?.at || 0 });
   // Pending pulls the host has finished with.
   for (const k of [...local.pending]) {
     const [tk, ix] = k.split(':');
@@ -368,7 +370,7 @@ function playScreen(ctx) {
   }
   if (rh.last && rh.last.at > local.lastEvent) {
     local.lastEvent = rh.last.at;
-    setTimeout(() => ctx.toast(rh.last.text), 0);
+    local.flash = { text: rh.last.text, kind: rh.last.kind === 'sold' ? 'good' : 'bad', at: Date.now() };
   }
 
   const mine = rh.racks?.[uid] || [];
@@ -396,7 +398,9 @@ function playScreen(ctx) {
       <div class="rh-hudrow"><span class="rh-clock ${left <= 10000 ? 'low' : ''}" role="timer">${fmt(left)}</span>
         <div class="rh-sales"><b>${money(rh.sales)}</b><small>${next ? `Next star at ${money(next)}` : 'Store legend pace'}</small></div></div>
       <div class="rh-goal"><i style="width:${Math.min(100, ((rh.sales || 0) / goals[2]) * 100)}%"></i>${goals.map((g, i) => `<em class="${(rh.sales || 0) >= g ? 'hit' : ''}" style="left:${(g / goals[2]) * 100}%">${i + 1}</em>`).join('')}</div>
-      <p class="rh-feed">${rh.last ? esc(rh.last.text) : 'Doors open. Here they come.'}</p>
+      ${local.flash && Date.now() - local.flash.at < 2200
+        ? `<p class="rh-feed rh-flash ${local.flash.kind}" role="status">${esc(local.flash.text)}</p>`
+        : `<p class="rh-feed">${rh.last ? esc(rh.last.text) : 'Doors open. Here they come.'}</p>`}
     </header>
     ${rush ? '<div class="rh-rush">Rush hour. Tickets double.</div>' : ''}
     <section class="rh-tickets">${tickets.length ? tickets.map((c) => ticketCard(rh, c, t, mine)).join('') : '<p class="small muted center" style="padding:24px 0">Floor\'s quiet. Fold something.</p>'}</section>
