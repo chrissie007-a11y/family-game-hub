@@ -76,3 +76,24 @@ export const GAMES = [
   { id: 'passhand', name: 'Pass the Hand', ready: true, blurb: 'Keep one card, pass the rest. Build combos while you watch what your neighbors collect.', meta: '2 to 10 players · 25 min', art: 'fan', grad: 'linear-gradient(135deg, #2a5f6b 0%, #163a44 55%, #0d2229 100%)' },
 ];
 export const gameById = (id) => GAMES.find((g) => g.id === id);
+
+// Shelves on the Games page. Each game can sit on more than one shelf.
+// A new game adds itself by adding a line to GAME_CATEGORIES below.
+export const CATEGORIES = [
+  { id: 'card',  name: 'Card Games' },
+  { id: 'party', name: 'Party Games' },
+  { id: 'board', name: 'Board Games' },
+  { id: 'shift', name: 'On Shift' },
+];
+export const GAME_CATEGORIES = {
+  lastcard:   ['card'],
+  passhand:   ['card'],
+  heist:      ['card'],
+  fillblank:  ['party'],
+  dontsay:    ['party'],
+  cozy:       ['board'],
+  bingo:      ['shift'],
+  rushhour:   ['shift'],
+  outfitduel: ['shift', 'party'],
+};
+export const gameCats = (id) => GAME_CATEGORIES[id] || [];
