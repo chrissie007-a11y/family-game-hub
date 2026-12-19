@@ -68,5 +68,6 @@ export const GAMES = [
   { id: 'heist', name: 'The Heist', ready: true, blurb: 'Claim a specialist, take the loot, and call out the liars. A quick bluffing game.', meta: '2 to 8 players · 15 min', art: 'vault', grad: 'linear-gradient(135deg, #1f5a5e 0%, #10313a 55%, #081a1f 100%)' },
   { id: 'dontsay', name: "Don't Say It", ready: true, blurb: 'Get your team to guess the word without saying the banned ones. Over 2,000 words.', meta: '4 to 12 players · 20 min', art: 'buzzer', grad: 'linear-gradient(135deg, #ef7a5a, #a8392a)' },
   { id: 'rushhour', name: 'Rush Hour', ready: true, blurb: 'A two-minute team rush on a busy clothing-store floor. Pull the right piece, color and size before customers walk out.', meta: '2 to 8 players · 2 min', art: 'hanger', grad: 'linear-gradient(135deg, #1f3a6b 0%, #14284b 55%, #0b1830 100%)' },
+  { id: 'passhand', name: 'Pass the Hand', ready: true, blurb: 'Keep one card, pass the rest. Build combos while you watch what your neighbors collect.', meta: '2 to 10 players · 25 min', art: 'fan', grad: 'linear-gradient(135deg, #2a5f6b 0%, #163a44 55%, #0d2229 100%)' },
 ];
 export const gameById = (id) => GAMES.find((g) => g.id === id);
