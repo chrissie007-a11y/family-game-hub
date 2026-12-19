@@ -488,7 +488,7 @@ function dressScreen(ctx) {
   const wornAs = (i) => wearing.find((w) => CARDS[w]?.g === CARDS[i].g);
   const missing = needed(od.look).length - wearing.length;
   const full = missing === 0;
-  if (!ORDER.includes(od.tab)) od.tab = needed(od.look).find((x) => od.look[x] == null) || 'top';
+  if (!ORDER.includes(od.tab)) od.tab = 'top'; // every round starts on Tops
   const TAB = { top: 'Tops', bottom: 'Bottoms', shoes: 'Shoes', extra: 'Extras' };
   const tabs = `<div class="od-tabs" role="tablist" aria-label="Your cards by kind">${ORDER.map((s) => { const got = s === 'bottom' && isDress(od.look.top) ? 'dress' : od.look[s] != null ? 'got' : '';
     return `<button type="button" role="tab" class="${got}" data-action="od-tab" data-s="${s}" aria-selected="${od.tab === s}">${TAB[s]}<span>${got ? '✓' : cards.filter((i) => CARDS[i]?.s === s).length}</span></button>`; }).join('')}</div>`;
