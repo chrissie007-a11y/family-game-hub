@@ -43,7 +43,10 @@ belt), Closet Swap (tees, sneakers, gowns and hangers on a two-rail clothing
 rack), Pet Shop (kittens, fishbowls and goldfish, puppies and bones on a
 spinning pet carousel), Garden Party (tulips, pots and seedlings, beehives and
 bees on a potting bench) or Treasure Hunt (gems, maps and chests on a lazy susan). Every theme uses
-the same deck and scoring. Code: `src/games/passhand.js` (game id is still
+the same deck. Each kind of card has three scoring rules (a, b, c in
+`passhand-cards.js`); with "Mix it up" (default) every game deals a random
+mix with at least two twists, saved in `rooms/<code>/menu`; "Classic" uses the
+a rules every time. Code: `src/games/passhand.js` (game id is still
 `passhand`), scoring in `passhand-cards.js`, names in `passhand-themes.js`, cute art there and in
 `passhand-art-more.js` (helpers in `passhand-art-kit.js`), the animated tables in `passhand-scene.js`. Theme is
 `rooms/<code>/settings/theme` (no rules change). Animations take a negative
