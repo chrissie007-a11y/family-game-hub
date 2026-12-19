@@ -60,6 +60,11 @@ export const GAMES = [
     meta: '2 to 6 players · 60 min', art: 'island', grad: 'linear-gradient(135deg, #3fd0c2 0%, #12a39a 45%, #0b6f74 100%)',
   },
   {
+    id: 'lastcard', name: 'Last Card', ready: true,
+    blurb: 'Match the suit or the number, play Skips and Wilds, and be first to empty your hand.',
+    meta: '2 to 10 players · 15 min', art: 'suits', grad: 'linear-gradient(135deg, #7a2a8c 0%, #3d1450 50%, #160a20 100%)',
+  },
+  {
     id: 'bingo', name: 'Customer Bingo', ready: true,
     blurb: 'A bingo card for a whole shift on the shop floor. Tap a square when a customer does it. First line wins.',
     meta: '2 to 12 players · one shift', art: 'bingo', grad: 'linear-gradient(135deg, #2a4a82 0%, #14284b 55%, #0c1a33 100%)',
@@ -73,5 +78,6 @@ export const GAMES = [
   { id: 'heist', name: 'The Heist', ready: true, blurb: 'Claim a specialist, take the loot, and call out the liars. A quick bluffing game.', meta: '2 to 8 players · 15 min', art: 'vault', grad: 'linear-gradient(135deg, #1f5a5e 0%, #10313a 55%, #081a1f 100%)' },
   { id: 'dontsay', name: "Don't Say It", ready: true, blurb: 'Get your team to guess the word without saying the banned ones. Over 2,000 words.', meta: '4 to 12 players · 20 min', art: 'buzzer', grad: 'linear-gradient(135deg, #ef7a5a, #a8392a)' },
   { id: 'rushhour', name: 'Rush Hour', ready: true, blurb: 'A two-minute team rush on a busy clothing-store floor. Pull the right piece, color and size before customers walk out.', meta: '2 to 8 players · 2 min', art: 'hanger', grad: 'linear-gradient(135deg, #1f3a6b 0%, #14284b 55%, #0b1830 100%)' },
+  { id: 'passhand', name: 'Pass the Hand', ready: true, blurb: 'Keep one card, pass the rest. Build combos while you watch what your neighbors collect.', meta: '2 to 10 players · 25 min', art: 'fan', grad: 'linear-gradient(135deg, #2a5f6b 0%, #163a44 55%, #0d2229 100%)' },
 ];
 export const gameById = (id) => GAMES.find((g) => g.id === id);
