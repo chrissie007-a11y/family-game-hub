@@ -12,6 +12,7 @@
 
 import {
   glyph, GEM_SET, MAP_PAIR, CHEST_OPEN, CHEST_LOCKED, SPARE_KEY, LANTERN_MAX, CROWN_FIRST, CROWN_SECOND,
+  menuOf,
 } from './passhand-cards.js';
 import { INK, O, svg, face, shine, sparkle, badge } from './passhand-art-kit.js';
 import { petsArt, gardenArt, treasureArt } from './passhand-art-more.js';
@@ -21,6 +22,7 @@ const sets = GEM_SET.slice(1).join(' · ');
 
 export const THEMES = {
   treasure: {
+    n: { gem: 'gem', gems: 'gems', color: 'color', W: 'west half', E: 'east half', pair: 'map', chest: 'chest', chests: 'chests', key: 'key', keys: 'keys', coinCard: 'coin', lantern: 'lantern', mirror: 'mirror', crowns: 'crowns', pile: 'cabinet' },
     id: 'treasure', name: 'Treasure Hunt', scene: 'susan', sceneName: 'lazy susan',
     blurb: 'Gems, maps and treasure chests ride a spinning lazy susan.',
     item: 'card', items: 'cards', pile: 'cabinet', where: 'on the table',
@@ -51,6 +53,7 @@ export const THEMES = {
     },
   },
   sweets: {
+    n: { gem: 'macaron', gems: 'macarons', color: 'flavor', W: 'cone', E: 'scoop', pair: 'ice cream', chest: 'sundae', chests: 'sundaes', key: 'cherry', keys: 'cherries', coinCard: 'gumdrop card', lantern: 'teapot', mirror: 'bonbon', crowns: 'cupcakes', pile: 'tray' },
     id: 'sweets', name: 'Sweet Shop', scene: 'belt', sceneName: 'conveyor belt',
     blurb: 'Macarons, ice cream and sundaes roll by on a sweet-shop conveyor belt.',
     item: 'treat', items: 'treats', pile: 'tray', where: 'on the belt',
@@ -82,6 +85,7 @@ export const THEMES = {
     },
   },
   closet: {
+    n: { gem: 'tee', gems: 'tees', color: 'color', W: 'left sneaker', E: 'right sneaker', pair: 'pair', chest: 'gown', chests: 'gowns', key: 'hanger', keys: 'hangers', coinCard: 'sock card', lantern: 'handbag', mirror: 'mirror', crowns: 'sunglasses', pile: 'closet' },
     id: 'closet', name: 'Closet Swap', scene: 'rack', sceneName: 'clothing rack',
     blurb: 'Tees, sneakers and gowns slide along a rolling clothing rack.',
     item: 'piece', items: 'pieces', pile: 'closet', where: 'on the rack',
@@ -112,6 +116,7 @@ export const THEMES = {
     },
   },
   pets: {
+    n: { gem: 'kitten', gems: 'kittens', color: 'color', W: 'fishbowl', E: 'goldfish', pair: 'home', chest: 'puppy', chests: 'puppies', key: 'bone', keys: 'bones', coinCard: 'treat card', lantern: 'ball of yarn', mirror: 'parrot', crowns: 'ribbons', pile: 'playpen' },
     id: 'pets', name: 'Pet Shop', scene: 'susan', sceneName: 'pet carousel',
     blurb: 'Kittens, goldfish and puppies twirl by on a pet-shop carousel.',
     item: 'pet', items: 'pets', pile: 'playpen', where: 'on the carousel',
@@ -143,6 +148,7 @@ export const THEMES = {
     },
   },
   garden: {
+    n: { gem: 'tulip', gems: 'tulips', color: 'color', W: 'pot', E: 'seedling', pair: 'potted plant', chest: 'hive', chests: 'hives', key: 'bee', keys: 'bees', coinCard: 'berry card', lantern: 'sunflower', mirror: 'seed packet', crowns: 'gnomes', pile: 'garden' },
     id: 'garden', name: 'Garden Party', scene: 'belt', sceneName: 'potting bench',
     blurb: 'Tulips, seedlings and beehives slide along a garden potting bench.',
     item: 'plant', items: 'plants', pile: 'garden', where: 'on the bench',
@@ -176,7 +182,66 @@ export const THEMES = {
 };
 export const THEME_ORDER = ['sweets', 'closet', 'pets', 'garden', 'treasure'];
 export const DEFAULT_THEME = 'sweets';
-export const themeOf = (room) => THEMES[room?.settings?.theme] || THEMES[DEFAULT_THEME];
+const cap = (w) => w[0].toUpperCase() + w.slice(1);
+
+// Rule wording for the b and c rules (see the menu in passhand-cards.js).
+// The a rules use each theme's own hand-written rules and long text.
+function twists(n) {
+  return {
+    gem: {
+      b: [`Same ${n.color}s: 1 · 3 · 6 · 10`, `Group the same ${n.color}: one alone scores 1, two score 3, three score 6, four score 10. A fifth starts a new group.`],
+      c: [`Favorite ${n.color} 3 each, others 1`, `Each ${n.gem} of your most-collected ${n.color} scores 3. Every other ${n.gem} scores 1.`],
+    },
+    map: {
+      b: ['Pairs score 4, then 8, then 12', `A ${n.W} and a ${n.E} make a ${n.pair}. Your first scores 4, the second 8, the third 12, and so on.`],
+      c: [`${cap(n.pair)} 9, a lone one −2`, `A ${n.W} and a ${n.E} make a ${n.pair} worth 9. Each one left without a partner costs 2.`],
+    },
+    chest: {
+      b: [`First one 12, more 6 each. Without a ${n.key} −3`, `Your first ${n.chest} with a ${n.key} scores 12, each one after that 6. A ${n.chest} with no ${n.key} costs 3. Spare ${n.keys} score nothing.`],
+      c: [`2 per ${n.key} you hold, up to 8`, `Every ${n.chest} scores 2 for each ${n.key} you hold, up to 8. No ${n.keys}, no points, but no penalty either.`],
+    },
+    key: {
+      b: [`Goes with one ${n.chest}. Spares score 0`],
+      c: [`Makes every ${n.chest} worth 2 more`],
+    },
+    coin: {
+      b: ['Its number. A 1-2-3 run +4', 'Worth their number, plus 4 for each set of a 1, a 2 and a 3.'],
+      c: ['Its number. Three of a number +5', 'Worth their number, plus 5 for every three with the same number.'],
+    },
+    lantern: {
+      b: ['1 · 3 · 6 · 10 · 15 for 1 to 5', `The more the better: one ${n.lantern} scores 1, two score 3, three score 6, four score 10, five score 15.`],
+      c: [`2 per ${n.gem} you have, up to 8`, `Each ${n.lantern} scores 2 for every ${n.gem} in your ${n.pile}, up to 8.`],
+    },
+    mirror: {
+      b: [`Triples the next ${n.coinCard} you snag`, `The next ${n.coinCard} you snag after it counts triple. Snag it late and it may do nothing.`],
+      c: [`Counts as a ${n.chest} or a ${n.key}`, `Counts as a ${n.chest} or a ${n.key}, whichever scores best.`],
+    },
+    crown: {
+      b: ['Kept all game. Most +6, fewest −6', `Stay with you all game. At the end, most ${n.crowns} +6, fewest −6.`],
+      c: ['Kept all game. 3 points each at the end', 'Stay with you all game. Each one is worth 3 at the end.'],
+    },
+  };
+}
+
+// A theme with this table's rule mix applied to its rule text.
+export function themeOf(room) {
+  const base = THEMES[room?.settings?.theme] || THEMES[DEFAULT_THEME];
+  const menu = menuOf(room);
+  const tw = twists(base.n);
+  const rules = { ...base.rules };
+  const long = {};
+  const twisted = {};
+  for (const k of Object.keys(base.rules)) {
+    const slot = k === 'key' ? 'chest' : k;
+    const v = menu[slot];
+    if (v !== 'a' && tw[k]?.[v]) { rules[k] = tw[k][v][0]; twisted[k] = true; }
+  }
+  for (const [k, [title, text]] of Object.entries(base.long)) {
+    const v = menu[k];
+    long[k] = [title, v !== 'a' && tw[k]?.[v]?.[1] ? tw[k][v][1] : text];
+  }
+  return { ...base, rules, long, menu, twisted };
+}
 
 /* ---------- Names ---------- */
 

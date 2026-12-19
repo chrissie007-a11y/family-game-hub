@@ -331,3 +331,12 @@ button.ph-item:hover .ph-obj { transform: translateY(-3px); }
 .t-garden .ph-plate { top: 86%; height: 12px; width: 70%; border-radius: 50%; background: rgba(90,60,30,.25); box-shadow: none; }
 .t-garden.arriving .ph-lane { animation: none; }
 .t-garden .ph-lane-items { inset: 0 12px 12px; }
+
+/* Rule mix: "Twist" tags and the Mix it up / Classic picker */
+.ph-twist { display: inline-block; font-size: 10.5px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: #8a2f63; background: #ffe0ef; border-radius: 999px; padding: 2px 8px; vertical-align: 1px; }
+.ph-twistline { font-size: 13px; line-height: 1.4; color: var(--muted); margin: -4px 0 0; }
+.ph-rulesopts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ph-rulesopt { font: inherit; text-align: left; display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 14px; border: 1px solid var(--hair-2); background: var(--surface-2); color: var(--ink); opacity: .75; }
+button.ph-rulesopt { cursor: pointer; }
+.ph-rulesopt span { font-size: 12px; color: var(--muted); }
+.ph-rulesopt[aria-pressed=true], .ph-rulesopt[aria-current=true] { opacity: 1; border-color: transparent; box-shadow: 0 0 0 2px var(--accent); }

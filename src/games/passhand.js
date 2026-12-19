@@ -16,7 +16,7 @@
 import { ref, update, set, get, remove, onValue, off } from 'firebase/database';
 import './passhand.css';
 import {
-  ROUNDS, MAX_SEATS, handSizeFor, buildDeck, scoreCabinet, crownBonus, KIND_ORDER, CROWN_FIRST, CROWN_SECOND,
+  ROUNDS, MAX_SEATS, handSizeFor, buildDeck, scoreCabinet, crownBonus, KIND_ORDER, CLASSIC_MENU, randomMenu, menuOf,
 } from './passhand-cards.js';
 import {
   THEMES, THEME_ORDER, DEFAULT_THEME, themeOf, art, cardName, shortName,
@@ -25,7 +25,7 @@ import { scene } from './passhand-scene.js';
 import { token } from '../data.js';
 import { esc, shuffle } from '../ui.js';
 
-export const defaultSettings = { deck: 'family', theme: DEFAULT_THEME };
+export const defaultSettings = { deck: 'family', theme: DEFAULT_THEME, rules: 'mix' };
 export const noCardLevel = true; // no words on the cards, so no Family / Grown-ups picker
 
 const playersOf = (room) => Object.entries(room.players || {}).sort((a, b) => (a[1].joinedAt || 0) - (b[1].joinedAt || 0));
@@ -72,7 +72,22 @@ function cabinet(T, cards = [], { fresh = null, size = 'mini' } = {}) {
 
 function rulesList(T) {
   const sample = { gem: { k: 'gem', v: 'teal' }, map: { k: 'map', v: 'W' }, chest: { k: 'chest' }, coin: { k: 'coin', v: 2 }, lantern: { k: 'lantern' }, mirror: { k: 'mirror' }, crown: { k: 'crown' } };
-  return `<ul class="ph-rules t-${T.id}">${Object.entries(T.long).map(([k, [title, text]]) => `<li><span class="ph-dot">${art(T, sample[k])}</span><span><strong>${esc(title)}.</strong> ${esc(text)}</span></li>`).join('')}</ul>`;
+  return `<ul class="ph-rules t-${T.id}">${Object.entries(T.long).map(([k, [title, text]]) => `<li><span class="ph-dot">${art(T, sample[k])}</span><span><strong>${esc(title)}.</strong>${T.twisted?.[k] ? ' <span class="ph-twist">Twist</span>' : ''} ${esc(text)}</span></li>`).join('')}</ul>`;
+}
+
+// "Twists this game: Kittens · Puppies", from the rule mix.
+function twistLine(T) {
+  const names = Object.keys(T.long).filter((k) => T.twisted?.[k]).map((k) => T.long[k][0]);
+  if (!names.length) return '<p class="ph-twistline">Classic rules this game.</p>';
+  return `<p class="ph-twistline"><span class="ph-twist">Twists</span> ${esc(names.join(' · '))} score differently this game. Open Scoring to see how.</p>`;
+}
+
+function rulesPicker(ctx) {
+  const mode = ctx.room.settings?.rules === 'classic' ? 'classic' : 'mix';
+  const opt = (id, label, sub) => (ctx.isHost
+    ? `<button type="button" class="ph-rulesopt" data-action="ph-rules" data-mode="${id}" aria-pressed="${mode === id}"><strong>${label}</strong><span>${sub}</span></button>`
+    : `<div class="ph-rulesopt" aria-current="${mode === id}"><strong>${label}</strong><span>${sub}</span></div>`);
+  return `<div class="ph-rulesopts">${opt('mix', 'Mix it up', 'Each game shuffles new scoring twists')}${opt('classic', 'Classic', 'The same rules every game')}</div>`;
 }
 
 function themePicker(ctx) {
@@ -98,7 +113,8 @@ export function lobbyPanel(ctx) {
     <p class="muted">Three rounds of quick, sneaky choices. A little table spins around to you with a pile of ${T.items}. Snag one for your ${T.pile}, then it spins the rest on to the next player while theirs spins to you. Keep going until everything is gone.</p>
     <p class="muted">Build combos, and keep an eye on what your neighbors collect: everything you pass is something they might snag.</p>
     <div class="stack" style="gap:8px"><strong>Theme${ctx.isHost ? '' : `: ${esc(T.name)}`}</strong>${themePicker(ctx)}</div>
-    <details class="ph-how"><summary>How ${esc(T.items)} score</summary>${rulesList(T)}</details>
+    <div class="stack" style="gap:8px"><strong>Rules</strong>${rulesPicker(ctx)}</div>
+    <details class="ph-how"><summary>How ${esc(T.items)} score${ctx.room.settings?.rules === 'classic' ? '' : ' (classic rules; twists are dealt when the game starts)'}</summary>${rulesList(T)}</details>
     <p class="small muted">${n >= 2 ? `${Math.min(n, MAX_SEATS)} players: ${handSizeFor(Math.min(n, MAX_SEATS))} ${T.items} each round.` : '2 to 10 players.'} Same scoring in every theme.</p>`;
 }
 
@@ -129,6 +145,7 @@ export async function start(ctx) {
   const { room } = ctx;
   const seats = playersOf(room).filter(([, p]) => p.online !== false).map(([u]) => u).slice(0, MAX_SEATS);
   await startRound(ctx, 1, seats, {
+    menu: room.settings?.rules === 'classic' ? CLASSIC_MENU : randomMenu(),
     totals: Object.fromEntries(seats.map((u) => [u, 0])),
     crowns: Object.fromEntries(seats.map((u) => [u, 0])),
     history: null,
@@ -214,7 +231,7 @@ async function endRound(ctx, tableau) {
   const crowns = { ...(room.crowns || {}) };
   const breakdown = {};
   for (const u of r.seats) {
-    const s = scoreCabinet(tableau[u]);
+    const s = scoreCabinet(tableau[u], menuOf(room));
     crowns[u] = (crowns[u] || 0) + s.crowns;
     totals[u] = (totals[u] || 0) + s.total;
     breakdown[u] = { gems: s.gems, maps: s.maps, chests: s.chests, coins: s.coins, lanterns: s.lanterns, total: s.total, crowns: s.crowns };
@@ -222,7 +239,7 @@ async function endRound(ctx, tableau) {
   const last = r.n >= ROUNDS;
   let bonus = null;
   if (last) {
-    bonus = crownBonus(crowns);
+    bonus = crownBonus(crowns, menuOf(room));
     for (const [u, b] of Object.entries(bonus)) totals[u] = (totals[u] || 0) + b;
   }
   const best = r.seats.reduce((a, u) => (!a || breakdown[u].total > breakdown[a].total ? u : a), null);
@@ -251,6 +268,9 @@ async function nextRound(ctx) {
 export async function handle(act, el, ctx) {
   const { db, room, code, uid } = ctx;
   switch (act) {
+    case 'ph-rules':
+      await update(ref(db, `rooms/${code}/settings`), { rules: el.dataset.mode === 'classic' ? 'classic' : 'mix' });
+      break;
     case 'ph-theme':
       if (THEMES[el.dataset.theme]) await update(ref(db, `rooms/${code}/settings`), { theme: el.dataset.theme });
       break;
@@ -287,7 +307,7 @@ export async function handle(act, el, ctx) {
     case 'ph-again':
       await remove(ref(db, `private/${code}`));
       await update(ref(db, `rooms/${code}`), {
-        status: 'lobby', round: null, done: null, tableau: null, breakdown: null, totals: null, crowns: null, crownBonus: null, history: null, autoPicked: null,
+        status: 'lobby', round: null, done: null, tableau: null, breakdown: null, totals: null, crowns: null, crownBonus: null, history: null, autoPicked: null, menu: null,
       });
       break;
     default: break;
@@ -330,7 +350,7 @@ function otherCabinets(ctx) {
     : r.seats;
   return `<div class="stack" style="gap:12px">${order.map((u) => {
     const cards = room.tableau?.[u] || [];
-    const s = scoreCabinet(cards);
+    const s = scoreCabinet(cards, T.menu);
     const tag = u === nb.to && u === nb.from ? 'You pass to each other' : u === nb.to ? 'You pass to them' : u === nb.from ? 'Passes to you' : '';
     const away = room.players?.[u] && !room.players[u].online;
     const status = room.status === 'draft' ? (done[u] ? '<span class="ph-ready">Snagged</span>' : `<span class="ph-thinking">${away ? 'Away' : 'Choosing'}</span>`) : '';
@@ -345,7 +365,7 @@ function otherCabinets(ctx) {
 }
 
 function myScoreLine(T, cards, crownsBefore) {
-  const s = scoreCabinet(cards);
+  const s = scoreCabinet(cards, T.menu);
   const c = T.cols;
   const bits = [
     s.gems && `${c.gems.toLowerCase()} ${s.gems}`, s.maps && `${c.maps.toLowerCase()} ${s.maps}`,
@@ -429,6 +449,7 @@ function draftScreen(ctx) {
     <main class="card stack pop">
       <div class="row" style="justify-content:space-between"><h2>${chose ? 'Snagged!' : 'Your turn to snag'}</h2>${progressDots(r)}</div>
       ${auto ? '<p class="banner small">You were away, so something was snagged for you last turn.</p>' : ''}
+      ${r.turn <= 2 && r.n === 1 ? twistLine(T) : ''}
       ${stage}
       ${detail}
       ${tools}
@@ -469,7 +490,7 @@ function scoredScreen(ctx) {
         <tbody>${rows.map(({ u, b }) => `<tr><th scope="row"><span class="row" style="gap:6px;flex-wrap:nowrap">${token(colorOf(room, u), 22)}${esc(nameOf(room, u))}</span></th>
           <td>${fmt(b.gems)}</td><td>${fmt(b.maps)}</td><td>${fmt(b.chests)}</td><td>${fmt(b.coins)}</td><td>${fmt(b.lanterns)}</td>${last ? `<td>${fmt(room.crownBonus?.[u])}</td>` : ''}<td><strong>${(b.total || 0) + (last ? room.crownBonus?.[u] || 0 : 0)}</strong></td></tr>`).join('')}</tbody>
       </table></div>
-      <p class="small muted">${last ? `${esc(T.cols.crowns)} all game: ${r.seats.map((u) => `${esc(nameOf(room, u))} ${room.crowns?.[u] || 0}`).join(', ')}. Most +${CROWN_FIRST}, second +${CROWN_SECOND}.` : `${esc(T.cols.crowns)} carry over. So far: ${r.seats.map((u) => `${esc(nameOf(room, u))} ${room.crowns?.[u] || 0}`).join(', ')}.`}</p>
+      <p class="small muted">${last ? `${esc(T.cols.crowns)} all game: ${r.seats.map((u) => `${esc(nameOf(room, u))} ${room.crowns?.[u] || 0}`).join(', ')}. ${esc(T.rules.crown.replace(/^Kept all game\. /, ''))}.` : `${esc(T.cols.crowns)} carry over. So far: ${r.seats.map((u) => `${esc(nameOf(room, u))} ${room.crowns?.[u] || 0}`).join(', ')}.`}</p>
       <details class="ph-how"><summary>See what everyone snagged</summary><div class="stack" style="gap:12px;margin-top:10px">${r.seats.map((u) => `<div><p class="row" style="gap:6px">${token(colorOf(room, u), 20)}<strong>${esc(nameOf(room, u))}</strong></p>${cabinet(T, room.tableau?.[u] || [])}</div>`).join('')}</div></details>
     </main>
     <section class="card stack pop">
