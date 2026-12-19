@@ -39,9 +39,10 @@ function topShape({ neck = 78, sl = 'long', hem = 208, w = 0 } = {}) {
   const h = [['M', 100, neck], neck > 86 ? ['L', 90, 72] : ['Q', 94, 77, 90, 72]];
   if (sl === 'none') h.push(['L', 81, 72], ['Q', 71, 92, 68, 114]);
   else {
-    h.push(['L', 63 - w, 82]);
-    if (sl === 'long') h.push(['Q', 52 - w, 86, 50 - w, 108], ['L', 44 - w, 160], ['L', 39 - w, 225], ['L', 56, 228], ['L', 61, 164], ['L', 67, 118]);
-    else h.push(['Q', 53 - w, 86, 51 - w, 104], ['L', 46 - w, 132], ['L', 62, 135], ['L', 67, 118]);
+    // Sloped, rounded shoulder: neck to shoulder point, then a soft cap into the sleeve.
+    h.push(['Q', 78, 74, 68 - w * 0.6, 82]);
+    if (sl === 'long') h.push(['Q', 56 - w, 85, 53 - w, 110], ['L', 44 - w, 160], ['L', 39 - w, 225], ['L', 56, 228], ['L', 61, 164], ['L', 67, 118]);
+    else h.push(['Q', 57 - w, 85, 54 - w, 106], ['L', 48 - w, 132], ['L', 62, 135], ['L', 67, 118]);
   }
   h.push(['Q', 64 - w / 2, 150, 73 - w / 2, 172], ['L', 69 - w, hem], ['Q', 84, hem + 3, 100, hem + 3]);
   return sym(h);
@@ -53,9 +54,10 @@ function dressShape({ neck = 78, sl = 'none', hem = 300, out = 66, w = 0 } = {})
   if (sl === 'none') h.push(['L', 82, 72], ['Q', 72, 92, 68, 114]);
   else if (sl === 'strap') h.push(['L', 86, 92], ['Q', 72, 96, 68, 114]);
   else {
-    h.push(['L', 63 - w, 82]);
-    if (sl === 'long') h.push(['Q', 52 - w, 86, 50 - w, 108], ['L', 44 - w, 160], ['L', 39 - w, 225], ['L', 56, 228], ['L', 61, 164], ['L', 67, 118]);
-    else h.push(['Q', 53 - w, 86, 51 - w, 104], ['L', 46 - w, 132], ['L', 62, 135], ['L', 67, 118]);
+    // Sloped, rounded shoulder: neck to shoulder point, then a soft cap into the sleeve.
+    h.push(['Q', 78, 74, 68 - w * 0.6, 82]);
+    if (sl === 'long') h.push(['Q', 56 - w, 85, 53 - w, 110], ['L', 44 - w, 160], ['L', 39 - w, 225], ['L', 56, 228], ['L', 61, 164], ['L', 67, 118]);
+    else h.push(['Q', 57 - w, 85, 54 - w, 106], ['L', 48 - w, 132], ['L', 62, 135], ['L', 67, 118]);
   }
   h.push(['Q', 64, 150, 74, 172], ['Q', 67, 190, 68, 210], ['Q', out + 3, (210 + hem) / 2, out, hem], ['Q', 84, hem + 5, 100, hem + 5]);
   return sym(h);
@@ -402,8 +404,8 @@ function body(tone, ghost, sex) {
   const sk = ghost ? '#e3e7ee' : TONES[tone] || TONES[1];
   const ln = ghost ? '#cfd5df' : shade(sk, -0.28);
   const fill = ghost ? sk : 'url(#odskin)';
-  const torso = sym([['M', 100, 60], ['L', 92, 60], ['L', 92, 74], ['Q', 72, 76, 64, 84], ['L', 66, 112], ['Q', 66, 150, 76, 172], ['Q', 68, 190, 68, 208], ['Q', 72, 260, 78, 300], ['Q', 82, 350, 84, 392], ['L', 85, 410], ['L', 96, 410], ['L', 95, 392], ['Q', 97, 340, 97, 300], ['Q', 98, 260, 100, 232]]);
-  const arm = both('M64 84 Q54 86 52 110 Q50 135 48 160 Q45 194 43 226 L54 228 Q56 196 59 162 Q62 140 66 116 Z');
+  const torso = sym([['M', 100, 60], ['L', 92, 60], ['L', 92, 74], ['Q', 78, 76, 68, 83], ['Q', 66, 98, 67, 114], ['Q', 66, 150, 76, 172], ['Q', 68, 190, 68, 208], ['Q', 72, 260, 78, 300], ['Q', 82, 350, 84, 392], ['L', 85, 410], ['L', 96, 410], ['L', 95, 392], ['Q', 97, 340, 97, 300], ['Q', 98, 260, 100, 232]]);
+  const arm = both('M68 83 Q58 86 55 110 Q50 135 48 160 Q45 194 43 226 L54 228 Q56 196 59 162 Q62 140 66 116 Z');
   const hands = both('M43 224 Q40 238 46 246 Q53 245 54 236 L54 226 Z');
   const feet = both('M83 404 Q83 398 89 398 Q95 398 96 404 L97 414 Q89 418 81 414 Z');
   const p = (d) => `<path d="${d}" fill="${fill}" stroke="${ln}" stroke-width="1" stroke-linejoin="round"/>`;
