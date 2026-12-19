@@ -1,4 +1,4 @@
-// Pass the Hand: the deck, the card art and the scoring.
+// Spin & Snag (was Pass the Hand): the deck, the treasure card art and the scoring.
 // Everything here is pure (no database), so every phone can score live.
 
 export const ROUNDS = 3;
