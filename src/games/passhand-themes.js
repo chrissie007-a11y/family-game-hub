@@ -4,6 +4,8 @@
 //   treasure: gems, maps and chests on a spinning lazy susan
 //   sweets:   macarons, cones and sundaes on a sweet-shop conveyor belt
 //   closet:   tees, sneakers and gowns on a two-rail clothing rack
+//   pets:     kittens, goldfish and puppies on a spinning pet carousel
+//   garden:   tulips, seedlings and beehives on a potting bench
 // Internal ids never change (gem colors stay teal/ruby/amber/violet, map halves
 // W/E), so a theme can be picked for any table without touching the database
 // rules or the deck.
@@ -11,6 +13,8 @@
 import {
   glyph, GEM_SET, MAP_PAIR, CHEST_OPEN, CHEST_LOCKED, SPARE_KEY, LANTERN_MAX, CROWN_FIRST, CROWN_SECOND,
 } from './passhand-cards.js';
+import { INK, O, svg, face, shine, sparkle, badge } from './passhand-art-kit.js';
+import { petsArt, gardenArt, treasureArt } from './passhand-art-more.js';
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const sets = GEM_SET.slice(1).join(' · ');
@@ -24,7 +28,7 @@ export const THEMES = {
     gem: 'gem', halves: { W: 'Map, west half', E: 'Map, east half' }, halfShort: { W: 'West', E: 'East' },
     names: { gem: 'Gem', map: 'Map half', chest: 'Chest', key: 'Key', coin: 'Coin', lantern: 'Lantern', mirror: 'Mirror', crown: 'Crown' },
     cols: { gems: 'Gems', maps: 'Maps', chests: 'Chests', coins: 'Coins', lanterns: 'Lanterns', crowns: 'Crowns' },
-    coinName: (v) => `Coin, ${v}`, coinShort: (v) => `Coin ${v}`,
+    coinName: (v) => plural(v, 'gold coin', 'gold coins'), coinShort: (v) => plural(v, 'coin', 'coins'),
     lockedWarn: (n) => `${plural(n, 'chest', 'chests')} without a key`,
     rules: {
       gem: `Sets of different colors score ${sets}`,
@@ -107,8 +111,70 @@ export const THEMES = {
       crown: ['Sunglasses', `Stay with you all game. At the end, most sunglasses +${CROWN_FIRST}, second most +${CROWN_SECOND}.`],
     },
   },
+  pets: {
+    id: 'pets', name: 'Pet Shop', scene: 'susan', sceneName: 'pet carousel',
+    blurb: 'Kittens, goldfish and puppies twirl by on a pet-shop carousel.',
+    item: 'pet', items: 'pets', pile: 'playpen', where: 'on the carousel',
+    colors: { teal: 'Smoky', ruby: 'Ginger', amber: 'Cream', violet: 'Lilac' },
+    gem: 'kitten', halves: { W: 'Fishbowl', E: 'Goldfish' }, halfShort: { W: 'Bowl', E: 'Fish' },
+    names: { gem: 'Kitten', map: 'Bowl or fish', chest: 'Puppy', key: 'Bone', coin: 'Fish treats', lantern: 'Ball of yarn', mirror: 'Parrot', crown: 'Blue ribbon' },
+    short: { lantern: 'Yarn', crown: 'Ribbon' },
+    cols: { gems: 'Kittens', maps: 'Fishbowls', chests: 'Puppies', coins: 'Treats', lanterns: 'Yarn', crowns: 'Ribbons' },
+    coinName: (v) => plural(v, 'fish treat', 'fish treats'), coinShort: (v) => plural(v, 'treat', 'treats'),
+    lockedWarn: (n) => `${plural(n, 'puppy', 'puppies')} without a bone`,
+    rules: {
+      gem: `Sets of different colors score ${sets}`,
+      map: `Fishbowl + goldfish = ${MAP_PAIR}`,
+      chest: `${CHEST_OPEN} with a bone, ${CHEST_LOCKED} without (it chews your shoes)`,
+      key: `Keeps one puppy happy. Spare bone ${SPARE_KEY}`,
+      coin: '1 point per treat',
+      lantern: `Everyone loves yarn: 1 per other kind, up to ${LANTERN_MAX}`,
+      mirror: 'Copies any kitten color, a bowl or a fish',
+      crown: `Kept all game. Most +${CROWN_FIRST}, second +${CROWN_SECOND}`,
+    },
+    long: {
+      gem: ['Kittens', `A set of different colors scores ${GEM_SET.slice(1).map((p, i) => `${i + 1} color${i ? 's' : ''} ${p}`).join(', ')}. Repeats start a new set.`],
+      map: ['Fishbowls and goldfish', `A bowl and a fish make a home worth ${MAP_PAIR}. A lone bowl or fish scores nothing.`],
+      chest: ['Puppies and bones', `Each bone keeps one puppy happy for ${CHEST_OPEN}. A puppy with no bone chews your shoes and costs ${Math.abs(CHEST_LOCKED)}. A spare bone is worth ${SPARE_KEY}.`],
+      coin: ['Fish treats', '1 point per treat, 1 to 3.'],
+      lantern: ['Balls of yarn', `Every pet loves yarn: each ball scores 1 for every other kind of pet in your playpen, up to ${LANTERN_MAX}.`],
+      mirror: ['Parrots', 'Copy any kitten color, a fishbowl or a goldfish, whichever scores best.'],
+      crown: ['Blue ribbons', `Stay with you all game. At the end, most ribbons +${CROWN_FIRST}, second most +${CROWN_SECOND}.`],
+    },
+  },
+  garden: {
+    id: 'garden', name: 'Garden Party', scene: 'belt', sceneName: 'potting bench',
+    blurb: 'Tulips, seedlings and beehives slide along a garden potting bench.',
+    item: 'plant', items: 'plants', pile: 'garden', where: 'on the bench',
+    colors: { teal: 'Peach', ruby: 'Red', amber: 'Yellow', violet: 'Purple' },
+    gem: 'tulip', halves: { W: 'Flower pot', E: 'Seedling' }, halfShort: { W: 'Pot', E: 'Seedling' },
+    names: { gem: 'Tulip', map: 'Pot or seedling', chest: 'Beehive', key: 'Bee', coin: 'Strawberries', lantern: 'Sunflower', mirror: 'Mystery seeds', crown: 'Garden gnome' },
+    short: { mirror: 'Seeds', crown: 'Gnome' },
+    cols: { gems: 'Tulips', maps: 'Pots', chests: 'Hives', coins: 'Berries', lanterns: 'Sunflowers', crowns: 'Gnomes' },
+    coinName: (v) => plural(v, 'strawberry', 'strawberries'), coinShort: (v) => plural(v, 'berry', 'berries'),
+    lockedWarn: (n) => `${plural(n, 'hive', 'hives')} without a bee`,
+    rules: {
+      gem: `Sets of different colors score ${sets}`,
+      map: `Pot + seedling = ${MAP_PAIR}`,
+      chest: `${CHEST_OPEN} with a bee, ${CHEST_LOCKED} empty`,
+      key: `Moves into one hive. Spare bee ${SPARE_KEY}`,
+      coin: '1 point per strawberry',
+      lantern: `Sunshine helps everything: 1 per other kind, up to ${LANTERN_MAX}`,
+      mirror: 'Grows into any tulip color, a pot or a seedling',
+      crown: `Kept all game. Most +${CROWN_FIRST}, second +${CROWN_SECOND}`,
+    },
+    long: {
+      gem: ['Tulips', `A set of different colors scores ${GEM_SET.slice(1).map((p, i) => `${i + 1} color${i ? 's' : ''} ${p}`).join(', ')}. Repeats start a new set.`],
+      map: ['Pots and seedlings', `A pot and a seedling make a potted plant worth ${MAP_PAIR}. A lone pot or seedling scores nothing.`],
+      chest: ['Beehives and bees', `Each bee moves into one hive for ${CHEST_OPEN}. An empty hive costs ${Math.abs(CHEST_LOCKED)}. A spare bee is worth ${SPARE_KEY}.`],
+      coin: ['Strawberries', '1 point per strawberry, 1 to 3.'],
+      lantern: ['Sunflowers', `Sunshine helps everything grow: each sunflower scores 1 for every other kind of plant in your garden, up to ${LANTERN_MAX}.`],
+      mirror: ['Mystery seeds', 'Grow into any tulip color, a pot or a seedling, whichever scores best.'],
+      crown: ['Garden gnomes', `Stay with you all game. At the end, most gnomes +${CROWN_FIRST}, second most +${CROWN_SECOND}.`],
+    },
+  },
 };
-export const THEME_ORDER = ['sweets', 'closet', 'treasure'];
+export const THEME_ORDER = ['sweets', 'closet', 'pets', 'garden', 'treasure'];
 export const DEFAULT_THEME = 'sweets';
 export const themeOf = (room) => THEMES[room?.settings?.theme] || THEMES[DEFAULT_THEME];
 
@@ -128,24 +194,6 @@ export function shortName(T, c) {
 }
 
 /* ---------- Cute art (64 x 64, filled, with little faces) ---------- */
-
-const INK = '#4a3040';
-const O = `stroke="${INK}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"`;
-const svg = (body) => `<svg viewBox="0 0 64 64" aria-hidden="true">${body}</svg>`;
-
-// Two dot eyes, a small smile and pink cheeks. s scales it.
-function face(cx, cy, s = 1) {
-  const e = 4.2 * s;
-  return `<g class="ph-face">
-    <circle cx="${cx - e}" cy="${cy}" r="${1.7 * s}" fill="${INK}"/><circle cx="${cx + e}" cy="${cy}" r="${1.7 * s}" fill="${INK}"/>
-    <circle cx="${cx - e + 0.6 * s}" cy="${cy - 0.6 * s}" r="${0.55 * s}" fill="#fff"/><circle cx="${cx + e + 0.6 * s}" cy="${cy - 0.6 * s}" r="${0.55 * s}" fill="#fff"/>
-    <path d="M${cx - 1.8 * s} ${cy + 2 * s}q${1.8 * s} ${1.8 * s} ${3.6 * s} 0" fill="none" stroke="${INK}" stroke-width="${1.5 * s}" stroke-linecap="round"/>
-    <ellipse cx="${cx - 7.4 * s}" cy="${cy + 2.6 * s}" rx="${2.2 * s}" ry="${1.3 * s}" fill="#ff8fab" opacity=".55"/><ellipse cx="${cx + 7.4 * s}" cy="${cy + 2.6 * s}" rx="${2.2 * s}" ry="${1.3 * s}" fill="#ff8fab" opacity=".55"/>
-  </g>`;
-}
-const shine = (x, y, rx = 3, ry = 1.8, rot = -25) => `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="#fff" opacity=".7" transform="rotate(${rot} ${x} ${y})"/>`;
-const sparkle = (x, y, r = 3, fill = '#fff') => `<path d="M${x} ${y - r}q${r * 0.25} ${r * 0.75} ${r} ${r}q-${r * 0.75} ${r * 0.25}-${r} ${r}q-${r * 0.25}-${r * 0.75}-${r}-${r}q${r * 0.75}-${r * 0.25} ${r}-${r}z" fill="${fill}"/>`;
-const badge = (v) => `<circle cx="51" cy="13" r="8.5" fill="#fff" ${O}/><text x="51" y="17.2" text-anchor="middle" font-family="Fraunces, Georgia, serif" font-weight="800" font-size="12.5" fill="${INK}">${Number(v) || 0}</text>`;
 
 // Sweet Shop
 const MACARON = { teal: ['#b8e0a2', '#8fc477'], ruby: ['#f7a1bb', '#e47896'], amber: ['#f8de78', '#e9c247'], violet: ['#cdb5f2', '#a98ce0'] };
@@ -268,9 +316,11 @@ const closetArt = {
       <path d="M27 50q5 4 10 0" fill="none" stroke="${INK}" stroke-width="2" stroke-linecap="round"/>`),
 };
 
-// The art for one card in a theme. Treasure keeps the original line glyphs.
+// The art for one card in a theme.
 export function art(T, c) {
   if (T.id === 'sweets') return sweetsArt[c.k]?.(c.v) || '';
   if (T.id === 'closet') return closetArt[c.k]?.(c.v) || '';
-  return glyph(c);
+  if (T.id === 'pets') return petsArt[c.k]?.(c.v) || '';
+  if (T.id === 'garden') return gardenArt[c.k]?.(c.v) || '';
+  return treasureArt[c.k]?.(c.v) || glyph(c);
 }

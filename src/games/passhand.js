@@ -77,7 +77,7 @@ function rulesList(T) {
 
 function themePicker(ctx) {
   const cur = themeOf(ctx.room).id;
-  const show = { sweets: [{ k: 'gem', v: 'ruby' }, { k: 'map', v: 'E' }, { k: 'crown' }], closet: [{ k: 'gem', v: 'teal' }, { k: 'chest' }, { k: 'map', v: 'E' }], treasure: [{ k: 'gem', v: 'teal' }, { k: 'chest' }, { k: 'crown' }] };
+  const show = { sweets: [{ k: 'gem', v: 'ruby' }, { k: 'map', v: 'E' }, { k: 'crown' }], closet: [{ k: 'gem', v: 'teal' }, { k: 'chest' }, { k: 'map', v: 'E' }], pets: [{ k: 'gem', v: 'ruby' }, { k: 'map', v: 'E' }, { k: 'chest' }], garden: [{ k: 'gem', v: 'violet' }, { k: 'lantern' }, { k: 'key' }], treasure: [{ k: 'gem', v: 'teal' }, { k: 'chest' }, { k: 'crown' }] };
   return `<div class="ph-themes" role="group" aria-label="Theme">${THEME_ORDER.map((id) => {
     const T = THEMES[id];
     const inner = `<span class="ph-theme-art">${show[id].map((c) => `<span>${art(T, c)}</span>`).join('')}</span>

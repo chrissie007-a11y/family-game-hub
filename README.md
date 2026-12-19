@@ -40,10 +40,12 @@ three rounds. A little animated table carries your hand: snag one thing, and the
 rest spin on to the next player. The host picks a theme in the waiting room:
 Sweet Shop (macarons, cones and scoops, sundaes and cherries on a conveyor
 belt), Closet Swap (tees, sneakers, gowns and hangers on a two-rail clothing
-rack) or Treasure Hunt (gems, maps and chests on a lazy susan). Every theme uses
+rack), Pet Shop (kittens, fishbowls and goldfish, puppies and bones on a
+spinning pet carousel), Garden Party (tulips, pots and seedlings, beehives and
+bees on a potting bench) or Treasure Hunt (gems, maps and chests on a lazy susan). Every theme uses
 the same deck and scoring. Code: `src/games/passhand.js` (game id is still
-`passhand`), scoring in `passhand-cards.js`, names and cute art in
-`passhand-themes.js`, the animated tables in `passhand-scene.js`. Theme is
+`passhand`), scoring in `passhand-cards.js`, names in `passhand-themes.js`, cute art there and in
+`passhand-art-more.js` (helpers in `passhand-art-kit.js`), the animated tables in `passhand-scene.js`. Theme is
 `rooms/<code>/settings/theme` (no rules change). Animations take a negative
 delay from when they started, so live redraws don't restart them.
 
