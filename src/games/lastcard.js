@@ -3,9 +3,9 @@
 // When you're down to one card, tap "Last card!" before anyone catches you,
 // or you draw two.
 //
-// Four suits, each with its own color AND symbol so it works for color-blind
-// players: Tide (teal, wave), Ember (coral, flame), Sun (gold, sun) and
-// Night (indigo, moon). Per suit: one 0, two each of 1 to 9, two Skip, two
+// Four suits in jewel tones, each with its own color AND symbol so it works for
+// color-blind players: Tide (emerald, wave), Ember (ruby, flame), Sun (topaz,
+// sun) and Night (sapphire, moon). Per suit: one 0, two each of 1 to 9, two Skip, two
 // Flip (reverses the direction) and two Draw 2. Plus 4 Wild and 4 Wild Draw 4.
 //
 // The host's phone is the referee. Hands live at private/<code>/hands/<uid>
@@ -24,10 +24,10 @@ export const noCardLevel = true; // no words on these cards, so no Family / Grow
 const HAND = 7;
 
 export const SUITS = [
-  { id: 'tide',  name: 'Tide',  hex: '#0e8a84' },
-  { id: 'ember', name: 'Ember', hex: '#d9563b' },
-  { id: 'sun',   name: 'Sun',   hex: '#c9921a' },
-  { id: 'night', name: 'Night', hex: '#4a3f9e' },
+  { id: 'tide',  name: 'Tide',  hex: '#0f7a55' },
+  { id: 'ember', name: 'Ember', hex: '#b01a3c' },
+  { id: 'sun',   name: 'Sun',   hex: '#c58a12' },
+  { id: 'night', name: 'Night', hex: '#2348a8' },
 ];
 const suitById = (id) => SUITS.find((s) => s.id === id);
 
@@ -42,7 +42,7 @@ const suitIcon = (id, cls = 'lc-sym') => `<svg class="${cls}" viewBox="0 0 24 24
 const GLYPH = {
   skip: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M6.5 17.5l11-11"/></svg>',
   flip: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h13l-3.5-3.5M20 15H7l3.5 3.5"/></svg>',
-  wheel: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 0 1 9 9h-4.2A4.8 4.8 0 0 0 12 7.2z" fill="#0e8a84"/><path d="M21 12a9 9 0 0 1-9 9v-4.2a4.8 4.8 0 0 0 4.8-4.8z" fill="#d9563b"/><path d="M12 21a9 9 0 0 1-9-9h4.2a4.8 4.8 0 0 0 4.8 4.8z" fill="#c9921a"/><path d="M3 12a9 9 0 0 1 9-9v4.2A4.8 4.8 0 0 0 7.2 12z" fill="#4a3f9e"/></svg>',
+  wheel: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 0 1 9 9h-4.2A4.8 4.8 0 0 0 12 7.2z" fill="#17a673"/><path d="M21 12a9 9 0 0 1-9 9v-4.2a4.8 4.8 0 0 0 4.8-4.8z" fill="#d42a52"/><path d="M12 21a9 9 0 0 1-9-9h4.2a4.8 4.8 0 0 0 4.8 4.8z" fill="#e8b53a"/><path d="M3 12a9 9 0 0 1 9-9v4.2A4.8 4.8 0 0 0 7.2 12z" fill="#3a6be0"/></svg>',
 };
 
 const VALUE_NAME = { skip: 'Skip', flip: 'Flip', d2: 'Draw 2', wild: 'Wild', w4: 'Wild Draw 4' };

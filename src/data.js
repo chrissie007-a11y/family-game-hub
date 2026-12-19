@@ -62,7 +62,7 @@ export const GAMES = [
   {
     id: 'lastcard', name: 'Last Card', ready: true,
     blurb: 'Match the suit or the number, play Skips and Wilds, and be first to empty your hand.',
-    meta: '2 to 10 players · 15 min', art: 'suits', grad: 'linear-gradient(135deg, #1b5f6b 0%, #173a4f 55%, #14161f 100%)',
+    meta: '2 to 10 players · 15 min', art: 'suits', grad: 'linear-gradient(135deg, #7a2a8c 0%, #3d1450 50%, #160a20 100%)',
   },
   { id: 'lighthouse', name: 'Lighthouse Night', ready: false, blurb: 'Team up to guide boats home through a storm.', meta: 'Coming soon', art: 'lighthouse', grad: 'linear-gradient(135deg, #e8a93a, #a4600f)' },
   { id: 'dontsay', name: "Don't Say It", ready: true, blurb: 'Get your team to guess the word without saying the banned ones. Over 2,000 words.', meta: '4 to 12 players · 20 min', art: 'buzzer', grad: 'linear-gradient(135deg, #ef7a5a, #a8392a)' },
