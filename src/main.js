@@ -7,12 +7,13 @@ import { db, auth, signIn, signInWithGoogle, signOutToGuest, usingEmulator } fro
 import { COLORS, colorById, token, DECK_LEVELS, levelById, GAMES, gameById } from './data.js';
 import * as fillblank from './games/fillblank.js';
 import * as dontsay from './games/dontsay.js';
+import * as passhand from './games/passhand.js';
 import { esc, newCode, roomLink, brandMark, gameArt } from './ui.js';
 
 export const HUB_NAME = 'The BoardRoom';
 // Hub games, keyed by id. Each module exports render, start, handle, hostTick
 // and optionally lobbyPanel and defaultSettings. Who Said That? was removed Dec 18.
-const GAME_MODULES = { fillblank, dontsay };
+const GAME_MODULES = { fillblank, dontsay, passhand };
 const playableGames = () => GAMES.filter((g) => g.ready && !g.external && GAME_MODULES[g.id]);
 const LOBBY_MAX_AGE = 8 * 60 * 60 * 1000;
 
@@ -528,7 +529,7 @@ function createScreen() {
     <label class="field">Table name
       <input type="text" id="table-name" maxlength="40" placeholder="${esc(state.profile.name)}'s table" value="${esc(state.drafts['table-name'] || '')}">
     </label>
-    <div class="stack" style="gap:8px"><strong>Card level</strong>${levelPicker(deck, 'new-deck')}</div>
+    ${GAME_MODULES[gameId].usesDeckLevels === false ? '' : `<div class="stack" style="gap:8px"><strong>Card level</strong>${levelPicker(deck, 'new-deck')}</div>`}
     <div class="stack" style="gap:8px"><strong>Who can find it</strong>${privacyPicker(!!state.ui.newPrivate, 'new-private')}</div>
     <button class="btn primary block" data-action="create">Open the table</button>
     <a class="linkish center" href="#/">Back</a>
@@ -575,7 +576,7 @@ function waitingRoom(room) {
     <section class="card stack pop">
       <div class="row" style="justify-content:space-between">
         <div><p class="small muted">${esc(game?.name || '')}</p><h1>${esc(room.name)}</h1></div>
-        <span class="badge ${deck}">${levelById(deck).name} cards</span>
+        ${mod.usesDeckLevels === false ? '' : `<span class="badge ${deck}">${levelById(deck).name} cards</span>`}
       </div>
       <div class="center stack" style="gap:6px;padding:10px 0">
         <p class="small muted">Room code</p>
@@ -589,7 +590,7 @@ function waitingRoom(room) {
     <section class="card stack pop">
       ${mod.lobbyPanel ? mod.lobbyPanel(gameCtx()) : ''}
       ${isHost ? `
-        <div class="stack" style="gap:8px"><strong>Card level</strong>${levelPicker(deck, 'room-deck')}</div>
+        ${mod.usesDeckLevels === false ? '' : `<div class="stack" style="gap:8px"><strong>Card level</strong>${levelPicker(deck, 'room-deck')}</div>`}
         <div class="stack" style="gap:8px"><strong>Who can find it</strong>${privacyPicker(!!room.settings?.private, 'room-private')}</div>
         ${lockToggle(room)}
         <button class="btn go block" data-action="start" ${count < 2 ? 'disabled' : ''}>Start the game</button>
