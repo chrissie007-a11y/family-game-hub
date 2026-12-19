@@ -570,3 +570,37 @@ button.fb-card:hover { transform: translateY(-2px); box-shadow: var(--lift); }
 .meta-tags { display: inline-flex; flex-wrap: wrap; gap: 6px; }
 .meta-tag { display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border-radius: 999px; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--hair); font-size: 12px; font-weight: 600; color: var(--ink-2); white-space: nowrap; }
 .meta-tag svg { opacity: .7; }
+
+/* "All" view: labeled rows by category */
+.shelf-row { margin-top: 8px; }
+.shelf-row + .shelf-row { margin-top: 36px; }
+.shelf-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px solid var(--hair); }
+.shelf-head h3 { display: inline-flex; align-items: center; gap: 10px; font-size: 22px; }
+.shelf-count { min-width: 24px; height: 24px; padding: 0 7px; display: inline-grid; place-items: center; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-family: 'Plus Jakarta Sans', system-ui, sans-serif; font-size: 12px; font-weight: 700; letter-spacing: 0; }
+.shelf-more { text-decoration: none; display: inline-flex; align-items: center; gap: 6px; font-weight: 600; font-size: 14px; color: var(--accent); }
+@media (max-width: 640px) {
+  /* Phones: each row scrolls sideways so every category stays short. */
+  .shelf-row .shelf { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; gap: 12px; margin: 0 -18px; padding: 2px 18px 12px; scroll-padding: 0 18px; scrollbar-width: none; }
+  .shelf-row .shelf::-webkit-scrollbar { display: none; }
+  .shelf-row .shelf > .game { flex: 0 0 82%; scroll-snap-align: start; }
+  .shelf-row .shelf > .game:only-child { flex-basis: 100%; }
+  .shelf-row .game-art { height: 120px; }
+  .shelf-row + .shelf-row { margin-top: 28px; }
+}
+@media (min-width: 641px) { .shelf-row .shelf { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); } }
+@media (min-width: 900px) { .shelf-row .shelf { grid-template-columns: repeat(3, 1fr); gap: 20px; } }
+
+/* Start a table: the chosen game, and the compact Pick a game list */
+.picked-game, .pick-row { display: flex; align-items: center; gap: 16px; padding: 12px 16px 12px 12px; border-radius: 18px; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--hair); text-align: left; font: inherit; color: var(--ink); }
+.picked-game .grow, .pick-row .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.picked-game strong, .pick-row strong { font-family: 'Fraunces', Georgia, serif; font-size: 20px; font-weight: 600; letter-spacing: -.01em; }
+.picked-game .meta-tags, .pick-row .meta-tags { margin-top: 4px; }
+.picked-art { flex: none; width: 76px; height: 76px; border-radius: 14px; display: grid; place-items: center; background: var(--grad); overflow: hidden; }
+.picked-art svg { width: 70%; height: 70%; }
+.pick-list { display: flex; flex-direction: column; gap: 10px; }
+.pick-row { border: 0; cursor: pointer; width: 100%; transition: background .2s var(--ease), box-shadow .2s var(--ease), transform .2s var(--ease); }
+@media (hover: hover) { .pick-row:hover { background: var(--surface); box-shadow: inset 0 0 0 1px var(--hair-2), var(--lift); transform: translateY(-1px); } }
+.pick-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.pick-row[aria-pressed=true] { box-shadow: inset 0 0 0 2px var(--ink); }
+.pick-go { flex: none; width: 36px; height: 36px; border-radius: 999px; display: grid; place-items: center; background: var(--ink); color: #fff; }
+@media (max-width: 480px) { .picked-art { width: 60px; height: 60px; } .picked-game .grow > .small, .pick-row .grow > .small { display: none; } .pick-go { width: 30px; height: 30px; } }
