@@ -1,4 +1,4 @@
-// Firebase web app config for The BoardRoom (project the-boardroom-5d501).
+// Firebase web app config for My BoardRoom (project the-boardroom-5d501).
 // These values are not secret: the database rules protect the data.
 // To test against the local emulator instead, add ?emu to the page URL.
 export const firebaseConfig = {
