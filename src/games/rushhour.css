@@ -1,0 +1,85 @@
+/* ---------- Rush Hour (Dockside store games: navy, red, white) ---------- */
+.rh { --dk: #14284b; --dk-2: #0d1c37; --dk-red: #c8202f; --dk-paper: #f6f4ef; --dk-line: #dfe3ea; --dk-gold: #e4b94e;
+  max-width: 560px; margin: 0 auto; color: var(--dk); display: flex; flex-direction: column; }
+.rh h1, .rh h2, .rh h3, .rh-title, .rh-brand span { font-family: 'DM Serif Display', Georgia, serif; font-weight: 400; }
+.rh-brand { display: flex; align-items: baseline; justify-content: space-between; border-bottom: 1px solid var(--hair); padding-bottom: 6px; }
+.rh-brand span { font-size: 20px; color: #14284b; }
+.rh-brand em { font-style: normal; font-size: 12px; color: var(--muted); }
+.rh-title { font-size: 36px; color: #14284b; line-height: 1.05; }
+.rh-split { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.rh-split li { display: flex; align-items: center; gap: 8px; font-size: 15px; }
+.rh-split em { margin-left: auto; font-style: normal; color: var(--muted); font-size: 13px; text-align: right; }
+.rh-hud { background: var(--dk); color: #fff; padding: 12px 14px; border-radius: 18px 18px 0 0; position: sticky; top: 0; z-index: 6;
+  box-shadow: inset 0 4px 0 #fff, inset 0 8px 0 var(--dk-red), inset 0 10px 0 #fff, inset 0 14px 0 var(--dk); padding-top: 22px; }
+.rh-hudrow { display: flex; align-items: center; gap: 12px; }
+.rh-clock { font: 800 26px/1 'Plus Jakarta Sans', sans-serif; font-variant-numeric: tabular-nums; }
+.rh-clock.low { color: #ff8a8a; }
+.rh-sales { margin-left: auto; text-align: right; }
+.rh-sales b { font: 400 28px/1 'DM Serif Display', serif; }
+.rh-sales small { display: block; font-size: 12px; opacity: .72; }
+.rh-goal { position: relative; height: 8px; background: rgba(255,255,255,.18); border-radius: 8px; margin-top: 10px; }
+.rh-goal i { position: absolute; inset: 0 auto 0 0; background: #fff; border-radius: 8px; transition: width .3s; }
+.rh-goal em { position: absolute; top: -5px; width: 18px; height: 18px; margin-left: -9px; border-radius: 50%; background: var(--dk); border: 2px solid rgba(255,255,255,.5); display: grid; place-items: center; font: 700 10px/1 sans-serif; font-style: normal; }
+.rh-goal em.hit { background: var(--dk-gold); border-color: var(--dk-gold); color: var(--dk); }
+.rh-feed { margin: 8px 0 0; font-size: 13px; opacity: .9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rh-rush { background: var(--dk-red); color: #fff; text-align: center; font: 800 13px/1 sans-serif; padding: 8px; }
+.rh-tickets { display: grid; gap: 10px; padding: 10px; background: var(--dk-paper); min-height: 140px; align-content: start; }
+.rh-tk { background: #fff; border-radius: 14px; overflow: hidden; border: 1px solid var(--dk-line); }
+.rh-tkhead { display: flex; align-items: baseline; gap: 8px; padding: 10px 12px 4px; }
+.rh-tkhead h3 { font-size: 19px; margin: 0; flex: none; }
+.rh-tkhead span { font-size: 13px; color: var(--muted); font-style: italic; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rh-tkhead .rh-no { margin-left: auto; font-style: normal; flex: none; }
+.rh-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 12px 12px; }
+.rh-chip { display: flex; align-items: center; gap: 6px; padding: 4px 10px 4px 4px; border-radius: 10px; background: var(--dk-paper); font-size: 14px; font-weight: 600; }
+.rh-chip svg { width: 28px; height: 28px; flex: none; }
+.rh-chip b { background: var(--dk); color: #fff; border-radius: 6px; padding: 1px 6px; font-size: 12px; }
+.rh-chip.mine { box-shadow: inset 0 0 0 2px var(--dk); }
+.rh-chip.done { background: #e8f1ea; color: #53705a; text-decoration: line-through; }
+.rh-chip.done b { background: #7c9a83; }
+.rh-bar { height: 5px; background: var(--dk-line); }
+.rh-bar i { display: block; height: 100%; background: var(--dk); }
+.rh-bar i.warn { background: var(--dk-red); }
+.rh-racks { position: sticky; bottom: 0; background: #fff; border-top: 1px solid var(--dk-line); padding: 8px 10px 12px; z-index: 5; border-radius: 0 0 18px 18px; box-shadow: 0 -8px 20px -12px rgba(0,0,0,.25); }
+.rh-tabs { display: flex; gap: 6px; margin-bottom: 8px; }
+.rh-tabs button { flex: 1; min-height: 40px; border-radius: 999px; font: 700 14px 'Plus Jakarta Sans', sans-serif; background: var(--dk-paper); color: var(--muted); border: 0; position: relative; cursor: pointer; }
+.rh-tabs button[aria-pressed="true"] { background: var(--dk); color: #fff; }
+.rh-tabs .dot { position: absolute; top: 4px; right: 10px; width: 8px; height: 8px; border-radius: 50%; background: var(--dk-red); }
+.rh-rackname { display: flex; align-items: baseline; justify-content: space-between; padding: 0 4px 6px; }
+.rh-rackname h3 { font-size: 20px; margin: 0; }
+.rh-rackname span { font-size: 12px; color: var(--muted); }
+.rh-shelf { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; touch-action: manipulation; }
+.rh-shelf.locked { opacity: .35; pointer-events: none; }
+.rh-tile { position: relative; background: var(--dk-paper); border: 0; border-radius: 12px; padding: 6px 2px 5px; display: flex; flex-direction: column; align-items: center; gap: 1px; font: 600 11px/1.2 'Plus Jakarta Sans', sans-serif; color: var(--muted); min-height: 68px; cursor: pointer; user-select: none; -webkit-user-select: none; }
+.rh-tile svg { width: 42px; height: 42px; pointer-events: none; }
+.rh-tile span { pointer-events: none; }
+.rh-tile:active { background: #e7e9ef; }
+.rh-tile em { position: absolute; top: 3px; right: 4px; min-width: 18px; height: 18px; border-radius: 9px; background: var(--dk-red); color: #fff; font: 700 11px/18px sans-serif; font-style: normal; padding: 0 4px; text-align: center; }
+.rh-sizes { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: flex; justify-content: center; }
+.rh-sizepanel { width: 100%; max-width: 560px; background: var(--dk); color: #fff; border-radius: 20px 20px 0 0; padding: 16px 14px calc(18px + env(safe-area-inset-bottom)); box-shadow: 0 -10px 30px rgba(0,0,0,.25); }
+.rh-sizetop { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+.rh-sizetop svg { width: 44px; height: 44px; background: #fff; border-radius: 10px; padding: 3px; }
+.rh-sizetop b { font: 400 22px/1.1 'DM Serif Display', serif; }
+.rh-sizetop button { margin-left: auto; background: none; border: 0; color: #fff; opacity: .8; min-height: 44px; padding: 0 8px; font: 600 14px sans-serif; cursor: pointer; }
+.rh-szrow { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; touch-action: manipulation; }
+.rh-szrow button { min-height: 58px; border-radius: 14px; background: #fff; color: var(--dk); font: 800 20px 'Plus Jakarta Sans', sans-serif; border: 0; cursor: pointer; }
+.rh-szrow button:active { background: var(--dk-gold); }
+.rh-countin { background: var(--dk); color: #fff; border-radius: 18px; min-height: 60vh; display: grid; place-items: center; text-align: center; }
+.rh-countin b { font: 400 120px/1 'DM Serif Display', serif; display: block; }
+.rh-countin p { opacity: .85; margin: 6px 0 0; }
+.rh-brandline { font: 400 20px 'DM Serif Display', serif; }
+.rh-over { gap: 14px; }
+.rh-endtop { background: var(--dk); color: #fff; border-radius: 18px; padding: 28px 18px 18px; text-align: center; box-shadow: inset 0 4px 0 #fff, inset 0 8px 0 var(--dk-red), inset 0 10px 0 #fff, inset 0 14px 0 var(--dk); }
+.rh-stars { font-size: 38px; letter-spacing: 6px; color: rgba(255,255,255,.25); }
+.rh-stars .on { color: var(--dk-gold); }
+.rh-endtop h1 { font-size: clamp(48px, 14vw, 76px); margin: 6px 0 2px; color: #fff; }
+.rh-endtop h2 { font-size: 24px; color: #ffb3b3; font-style: italic; margin: 0; }
+.rh-endtop p { opacity: .82; margin: 6px 0 0; }
+.rh-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 16px; }
+.rh-stats div { background: rgba(255,255,255,.08); border-radius: 14px; padding: 12px 6px; font-size: 13px; }
+.rh-stats b { display: block; font: 400 28px/1.1 'DM Serif Display', serif; }
+.rh-board { list-style: none; margin: 0; padding: 0; }
+.rh-board li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--hair); }
+.rh-board li > div { flex: 1; }
+.rh-board small { display: block; color: var(--muted); font-size: 13px; }
+.rh-board li > b { font: 400 24px/1 'DM Serif Display', serif; text-align: right; }
+.rh-board li > b small { font: 500 11px sans-serif; }
