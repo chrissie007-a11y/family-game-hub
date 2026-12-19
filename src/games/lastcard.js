@@ -6,7 +6,11 @@
 // Four suits in jewel tones, each with its own color AND symbol so it works for
 // color-blind players: Tide (emerald, wave), Ember (ruby, flame), Sun (topaz,
 // sun) and Night (sapphire, moon). Per suit: one 0, two each of 1 to 9, two Skip, two
-// Flip (reverses the direction) and two Draw 2. Plus 4 Wild and 4 Wild Draw 4.
+// Flip (reverses the direction), two Draw 2 and one Draw 4. Plus 4 Wild, 4 Wild
+// Draw 4 and 2 Wild Draw 6.
+//
+// Draw cards stack: when you owe cards, you can pass them on with any draw card
+// worth the same or more (+2 on +2, +4 on +2 or +4, +6 on anything).
 //
 // The host's phone is the referee. Hands live at private/<code>/hands/<uid>
 // (only that player and the host can read them). The draw pile lives at
@@ -45,7 +49,9 @@ const GLYPH = {
   wheel: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 0 1 9 9h-4.2A4.8 4.8 0 0 0 12 7.2z" fill="#17a673"/><path d="M21 12a9 9 0 0 1-9 9v-4.2a4.8 4.8 0 0 0 4.8-4.8z" fill="#d42a52"/><path d="M12 21a9 9 0 0 1-9-9h4.2a4.8 4.8 0 0 0 4.8 4.8z" fill="#e8b53a"/><path d="M3 12a9 9 0 0 1 9-9v4.2A4.8 4.8 0 0 0 7.2 12z" fill="#3a6be0"/></svg>',
 };
 
-const VALUE_NAME = { skip: 'Skip', flip: 'Flip', d2: 'Draw 2', wild: 'Wild', w4: 'Wild Draw 4' };
+const VALUE_NAME = { skip: 'Skip', flip: 'Flip', d2: 'Draw 2', d4: 'Draw 4', wild: 'Wild', w4: 'Wild Draw 4', w6: 'Wild Draw 6' };
+// How many cards each draw card makes the next player take.
+export const DRAW = { d2: 2, d4: 4, w4: 4, w6: 6 };
 export const cardName = (c) => (c.s === 'w' ? VALUE_NAME[c.v] : `${suitById(c.s)?.name} ${VALUE_NAME[c.v] || c.v}`);
 
 export function buildDeck() {
@@ -58,17 +64,19 @@ export function buildDeck() {
       for (let v = 1; v <= 9; v++) add(s.id, String(v));
       add(s.id, 'skip'); add(s.id, 'flip'); add(s.id, 'd2');
     }
+    add(s.id, 'd4');
   }
   for (let k = 0; k < 4; k++) { add('w', 'wild'); add('w', 'w4'); }
+  for (let k = 0; k < 2; k++) add('w', 'w6');
   return cards;
 }
 
 // Can this card go on the table right now?
 export function canPlay(card, h, stackOn) {
   if (h.pending > 0) {
-    if (!stackOn) return false;
-    if (card.v === 'w4') return true;
-    return card.v === 'd2' && h.top.v === 'd2';
+    // You owe cards: the only way out is a draw card worth the same or more.
+    if (!stackOn || !DRAW[card.v]) return false;
+    return DRAW[card.v] >= (DRAW[h.top.v] || 0);
   }
   return card.s === 'w' || card.s === h.color || card.v === h.top.v;
 }
@@ -76,22 +84,24 @@ export function canPlay(card, h, stackOn) {
 const playersOf = (room) => Object.entries(room.players || {}).sort((a, b) => (a[1].joinedAt || 0) - (b[1].joinedAt || 0));
 const nameOf = (room, uid) => room.players?.[uid]?.name || 'Someone';
 const SUIT_ORDER = { tide: 0, ember: 1, sun: 2, night: 3, w: 4 };
-const VAL_ORDER = (v) => (/^\d$/.test(v) ? Number(v) : { skip: 10, flip: 11, d2: 12, wild: 13, w4: 14 }[v]);
+const VAL_ORDER = (v) => (/^\d$/.test(v) ? Number(v) : { skip: 10, flip: 11, d2: 12, d4: 13, wild: 14, w4: 15, w6: 16 }[v]);
 const sortHand = (cards) => [...cards].sort((a, b) => SUIT_ORDER[a.s] - SUIT_ORDER[b.s] || VAL_ORDER(a.v) - VAL_ORDER(b.v));
 
 /* ---------- Card art ---------- */
 
 function face(c, extra = '') {
   const isWild = c.s === 'w';
-  const big = /^\d$/.test(c.v) ? `<span class="lc-num">${c.v}</span>`
-    : c.v === 'd2' ? '<span class="lc-num lc-plus">+2</span>'
-    : c.v === 'w4' ? `<span class="lc-wild4"><span class="lc-wheel">${GLYPH.wheel}</span><span class="lc-num lc-plus">+4</span></span>`
+  const plus = DRAW[c.v] ? `+${DRAW[c.v]}` : '';
+  const big = /^\d$/.test(c.v) ? `<span class="lc-num${c.v === '6' || c.v === '9' ? ' lc-u' : ''}">${c.v}</span>`
+    : isWild && plus ? `<span class="lc-wild4"><span class="lc-wheel">${GLYPH.wheel}</span><span class="lc-num lc-plus">${plus}</span></span>`
+    : plus ? `<span class="lc-num lc-plus">${plus}</span>`
     : c.v === 'wild' ? `<span class="lc-wheel">${GLYPH.wheel}</span>`
     : `<span class="lc-glyph">${GLYPH[c.v]}</span>`;
-  const corner = /^\d$/.test(c.v) ? c.v : c.v === 'd2' ? '+2' : c.v === 'w4' ? '+4' : c.v === 'wild' ? 'W' : (c.v === 'skip' ? '⦸' : '⇄');
-  return `<span class="lc-face ${isWild ? 'wild' : c.s}" ${extra}>
+  const corner = /^\d$/.test(c.v) ? c.v : plus || (c.v === 'wild' ? 'W' : (c.v === 'skip' ? '⦸' : '⇄'));
+  const kind = plus ? ` draw d${DRAW[c.v]}` : '';
+  return `<span class="lc-face ${isWild ? 'wild' : c.s}${kind}" ${extra}>
     <span class="lc-corner tl">${corner}</span>
-    ${big}
+    <span class="lc-oval">${big}</span>
     ${isWild ? '' : suitIcon(c.s)}
     <span class="lc-corner br">${corner}</span>
   </span>`;
@@ -120,13 +130,13 @@ export function lobbyPanel(ctx) {
   const stack = room.settings?.stack ?? defaultSettings.stack;
   return `
     <h2>Last Card</h2>
-    <p class="muted">Match the top card by suit or by number. Skip, Flip and Draw 2 shake things up, and Wilds change the suit. Get down to one card? Tap <strong>Last card!</strong> before someone catches you, or draw two. Empty your hand to win.</p>
+    <p class="muted">Match the top card by suit or by number. Skip, Flip and the +2, +4 and +6 draw cards shake things up, and Wilds change the suit. Get down to one card? Tap <strong>Last card!</strong> before someone catches you, or draw two. Empty your hand to win.</p>
     <div class="lc-suits-legend" aria-label="The four suits">${SUITS.map((s) => `<span class="lc-legend ${s.id}">${suitIcon(s.id)}${s.name}</span>`).join('')}</div>
     ${isHost ? `
     <div class="stack" style="gap:8px"><strong>How long</strong>
       <div class="row" style="gap:6px">${[[1, 'One hand'], [2, 'First to 2 hands'], [3, 'First to 3 hands']].map(([n, l]) => `<button type="button" class="chip" data-action="lc-target" data-n="${n}" aria-pressed="${n === target}" style="padding:6px 14px">${l}</button>`).join('')}</div></div>
     <div class="row" style="justify-content:space-between;gap:10px">
-      <div><strong>Stack draw cards</strong><p class="small muted">${stack ? 'On: answer a Draw 2 with a Draw 2 (or any Wild Draw 4) to pass the pain along.' : 'Off: a Draw card makes the next player draw and lose their turn.'}</p></div>
+      <div><strong>Stack draw cards</strong><p class="small muted">${stack ? 'On: owe cards? Answer with a draw card worth the same or more (+2, +4, +6) to pass them all along.' : 'Off: a Draw card makes the next player draw and lose their turn.'}</p></div>
       <button class="btn small" data-action="lc-stack">${stack ? 'Turn off' : 'Turn on'}</button>
     </div>`
     : `<p><strong>${target === 1 ? 'One hand.' : `First to win ${target} hands.`}</strong> Stacking draw cards is ${stack ? 'on' : 'off'}.</p>`}`;
@@ -282,8 +292,8 @@ export function referee(room, priv, m) {
       const solo = order.length <= 2;
       if (card.v === 'skip') { advance(2); line = `${who} skipped ${nameOf(room, nextFrom(order, m.uid, h.dir))}.`; }
       else if (card.v === 'flip') { h.dir = -h.dir; advance(solo ? 2 : 1); line = `${who} flipped the direction${solo ? ' and goes again' : ''}.`; }
-      else if (card.v === 'd2' || card.v === 'w4') {
-        const k = card.v === 'd2' ? 2 : 4;
+      else if (DRAW[card.v]) {
+        const k = DRAW[card.v];
         if (stackOn) { h.pending = (h.pending || 0) + k; advance(1); line += ` ${nameOf(room, h.turn)} owes ${h.pending} unless they stack.`; }
         else {
           const victim = nextFrom(order, m.uid, h.dir);
@@ -395,14 +405,30 @@ export function hostTick(ctx) {
 
 /* ---------- Player actions ---------- */
 
-function sendMove(ctx, move) {
+// side moves (Last card!, Catch!) don't use up your turn: they keep your
+// selected card and don't lock the buttons while the host catches up.
+function sendMove(ctx, move, side = false) {
   const { db, code, uid, room } = ctx;
-  ctx.ui.lcBusy = { seq: room.hand.seq, at: Date.now() };
-  ctx.ui.lcSel = null;
+  if (!side) {
+    ctx.ui.lcBusy = { seq: room.hand.seq, at: Date.now() };
+    ctx.ui.lcSel = null;
+  }
   ctx.render();
   return set(push(ref(db, `private/${code}/guesses/${uid}`)), { ...move, rid: room.hand.rid, t: Date.now() })
-    .catch(() => { ctx.ui.lcBusy = null; ctx.toast("That move didn't go through. Try again."); });
+    .catch(() => {
+      if (!side) ctx.ui.lcBusy = null;
+      if (move.type === 'call') ctx.ui.lcCalled = null;
+      ctx.toast("That move didn't go through. Try again.");
+      ctx.render();
+    });
 }
+
+// Shows "Last card called" straight away, before the host's phone confirms it.
+// It counts until your hand size changes (you play, draw or get caught).
+const calledLocally = (ctx, n) => {
+  const c = ctx.ui.lcCalled;
+  return !!c && c.rid === ctx.room.hand?.rid && c.n === n && Date.now() - c.at < 8000;
+};
 
 const isBusy = (ctx) => {
   const b = ctx.ui.lcBusy;
@@ -420,13 +446,13 @@ export async function handle(act, el, ctx) {
       const card = (hand.cards || []).find((c) => c.id === id);
       if (!card) return;
       if (ctx.ui.lcSel?.id === id && ctx.ui.lcSel.seq === h.seq && card.s !== 'w') { handle('lc-play', null, ctx); return; }
-      ctx.ui.lcSel = { id, seq: h.seq };
+      ctx.ui.lcSel = { id, seq: h.seq, rid: h.rid };
       ctx.render();
       break;
     }
     case 'lc-play': {
       if (isBusy(ctx)) return;
-      const sel = ctx.ui.lcSel?.seq === room.hand.seq ? ctx.ui.lcSel.id : null;
+      const sel = ctx.ui.lcSel?.rid === room.hand.rid ? ctx.ui.lcSel.id : null;
       if (!sel) return;
       sendMove(ctx, { type: 'play', cardId: sel, color: el?.dataset.color || null });
       break;
@@ -434,8 +460,14 @@ export async function handle(act, el, ctx) {
     case 'lc-draw': if (!isBusy(ctx)) sendMove(ctx, { type: 'draw' }); break;
     case 'lc-pass': if (!isBusy(ctx)) sendMove(ctx, { type: 'pass' }); break;
     case 'lc-take': if (!isBusy(ctx)) sendMove(ctx, { type: 'take' }); break;
-    case 'lc-call': sendMove(ctx, { type: 'call' }); break;
-    case 'lc-catch': sendMove(ctx, { type: 'catch', target: el.dataset.uid }); break;
+    case 'lc-call': {
+      const n = (hand.cards || []).length;
+      if (n < 1 || n > 2 || calledLocally(ctx, n)) return;
+      ctx.ui.lcCalled = { rid: room.hand.rid, n, at: Date.now() };
+      sendMove(ctx, { type: 'call' }, true);
+      break;
+    }
+    case 'lc-catch': sendMove(ctx, { type: 'catch', target: el.dataset.uid }, true); break;
     case 'lc-skipturn': sendMove(ctx, { type: 'skipturn' }); break;
     case 'lc-next': once(`next-${room.hand?.rid}`, () => nextHand(ctx)); break;
     case 'lc-again':
@@ -444,6 +476,31 @@ export async function handle(act, el, ctx) {
       break;
     default: break;
   }
+}
+
+/* ---------- Taps ---------- */
+
+// The table redraws on every move anyone makes. A plain click is lost when
+// the button is swapped out between finger down and finger up, which is
+// exactly when "Last card!" and "Catch!" matter most. So in-game buttons use
+// data-lc: read on pointer down, fired on pointer up if the finger didn't drag.
+let latest = null;
+let press = null;
+const fire = (d) => { if (latest && d.lc) handle(d.lc, { dataset: d }, latest); };
+if (typeof document !== 'undefined') {
+  document.addEventListener('pointerdown', (e) => {
+    const b = e.target.closest?.('[data-lc]');
+    press = b && !b.disabled ? { d: { ...b.dataset }, x: e.clientX, y: e.clientY, at: Date.now() } : null;
+  }, true);
+  document.addEventListener('pointerup', (e) => {
+    const p = press; press = null;
+    if (p && Math.hypot(e.clientX - p.x, e.clientY - p.y) < 14 && Date.now() - p.at < 1200) fire(p.d);
+  }, true);
+  document.addEventListener('pointercancel', () => { press = null; }, true);
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest?.('[data-lc]');
+    if (b && !b.disabled && e.detail === 0) fire({ ...b.dataset }); // keyboard
+  }, true);
 }
 
 /* ---------- Screens ---------- */
@@ -471,7 +528,7 @@ function seats(ctx) {
       ${token(p.color, 34)}
       <div class="lc-seat-txt"><span class="name">${esc(p.name)}${u === uid ? ' (you)' : ''}</span>
         <span class="lc-count">${back('mini')}${n} card${n === 1 ? '' : 's'}${called && n <= 2 ? ' · <b>last card!</b>' : ''}${p.online === false ? ' · away' : ''}</span></div>
-      ${exposed && u !== uid ? `<button class="btn small lc-catch" data-action="lc-catch" data-uid="${esc(u)}">Catch!</button>` : ''}
+      ${exposed && u !== uid ? `<button class="btn small lc-catch" data-lc="lc-catch" data-uid="${esc(u)}">Catch!</button>` : ''}
       ${turn ? '<span class="sr-only">their turn</span>' : ''}
     </div>`;
   }).join('')}</div>`;
@@ -484,7 +541,7 @@ function tableCenter(ctx) {
   ctx.ui.lcSeenTop = h.top.id;
   return `<div class="lc-table">
     <div class="lc-pile-wrap">
-      <button type="button" class="lc-pile" data-action="lc-draw" ${canDrawNow(ctx) ? '' : 'disabled'} aria-label="Draw a card (${h.pile} left)">
+      <button type="button" class="lc-pile" data-lc="lc-draw" ${canDrawNow(ctx) ? '' : 'disabled'} aria-label="Draw a card (${h.pile} left)">
         ${back('stack')}${back()}
       </button>
       <span class="small muted">${h.pile} left</span>
@@ -525,25 +582,30 @@ function playScreen(ctx) {
   const dealtIn = (h.order || []).includes(uid);
   const mine = h.turn === uid && dealtIn;
   const busyNow = isBusy(ctx);
-  const sel = ctx.ui.lcSel?.seq === h.seq ? ctx.ui.lcSel.id : null;
+  // A selection lasts until you send a move, so a "Last card!" call or someone
+  // else's move doesn't unselect your card.
+  const sel = ctx.ui.lcSel?.rid === h.rid ? ctx.ui.lcSel.id : null;
   const list = sortHand(cards || []);
   const selCard = list.find((c) => c.id === sel);
   const playable = (c) => mine && canPlay(c, h, stackOn) && (h.drew !== uid || h.drewId === c.id);
   const selOk = selCard && playable(selCard);
   const n = list.length;
-  const showCall = dealtIn && n > 0 && n <= 2 && !h.called?.[uid];
+  const calledNow = !!h.called?.[uid] || calledLocally(ctx, n);
+  const showCall = dealtIn && n > 0 && n <= 2 && !calledNow;
+  const callHint = n === 1 ? (h.exposed === uid ? 'Quick, before someone catches you!' : 'Say it now or risk drawing 2')
+    : 'Say it before you play your next card';
 
   let actions = '';
   if (mine && selOk && selCard.s === 'w') {
-    actions = `<p class="small muted center">Pick the new suit</p><div class="lc-colors">${SUITS.map((s) => `<button type="button" class="lc-color ${s.id}" data-action="lc-play" data-color="${s.id}" ${busyNow ? 'disabled' : ''}>${suitIcon(s.id)}${s.name}</button>`).join('')}</div>`;
+    actions = `<p class="small muted center">Pick the new suit</p><div class="lc-colors">${SUITS.map((s) => `<button type="button" class="lc-color ${s.id}" data-lc="lc-play" data-color="${s.id}" ${busyNow ? 'disabled' : ''}>${suitIcon(s.id)}${s.name}</button>`).join('')}</div>`;
   } else if (mine && selOk) {
-    actions = `<button class="btn primary block big" data-action="lc-play" ${busyNow ? 'disabled' : ''}>Play ${esc(cardName(selCard))}</button>`;
+    actions = `<button class="btn primary block big" data-lc="lc-play" ${busyNow ? 'disabled' : ''}>Play ${esc(cardName(selCard))}</button>`;
   } else if (mine && h.pending > 0) {
-    actions = `<button class="btn primary block big" data-action="lc-take" ${busyNow ? 'disabled' : ''}>Take ${h.pending} cards</button>`;
+    actions = `<button class="btn primary block big" data-lc="lc-take" ${busyNow ? 'disabled' : ''}>Take ${h.pending} cards</button>`;
   } else if (mine && h.drew === uid) {
-    actions = `<button class="btn block" data-action="lc-pass" ${busyNow ? 'disabled' : ''}>Keep it and pass</button>`;
+    actions = `<button class="btn block" data-lc="lc-pass" ${busyNow ? 'disabled' : ''}>Keep it and pass</button>`;
   } else if (mine) {
-    actions = `<button class="btn block" data-action="lc-draw" ${busyNow ? 'disabled' : ''}>${list.some(playable) ? 'Draw a card instead' : 'No match. Draw a card'}</button>`;
+    actions = `<button class="btn block" data-lc="lc-draw" ${busyNow ? 'disabled' : ''}>${list.some(playable) ? 'Draw a card instead' : 'No match. Draw a card'}</button>`;
   }
 
   const away = room.players?.[h.turn]?.online === false;
@@ -554,19 +616,21 @@ function playScreen(ctx) {
     <section class="lc-felt">
       ${tableCenter(ctx)}
       ${statusLine(ctx)}
+      ${h.exposed && h.exposed !== uid && dealtIn && room.players?.[h.exposed] ? `<button type="button" class="lc-catch-big" data-lc="lc-catch" data-uid="${esc(h.exposed)}"><span class="lc-call-big">Catch ${esc(nameOf(room, h.exposed))}!</span><span class="lc-call-hint">They didn't say Last card. Tap to make them draw 2.</span></button>` : ''}
       <ul class="lc-log" aria-live="polite">${log.map((l, i) => `<li${i ? ' class="old"' : ''}>${esc(l.text)}</li>`).join('')}</ul>
-      ${ctx.isHost && away ? `<button class="btn small glass" data-action="lc-skipturn">${esc(nameOf(room, h.turn))} is away · skip their turn</button>` : ''}
+      ${ctx.isHost && away ? `<button class="btn small glass" data-lc="lc-skipturn">${esc(nameOf(room, h.turn))} is away · skip their turn</button>` : ''}
     </section>
     <section class="card stack lc-mine">
       ${!dealtIn ? '<p class="muted center">You joined mid-hand. You\'ll be dealt in next hand.</p>'
         : cards === null ? '<p class="muted center">Dealing your cards…</p>' : `
       <div class="row" style="justify-content:space-between">
         <strong>Your hand · ${n} card${n === 1 ? '' : 's'}</strong>
-        ${showCall ? '<button class="btn sun small lc-call" data-action="lc-call">Last card!</button>' : (h.called?.[uid] && n <= 2 ? '<span class="badge live">Last card called</span>' : '')}
+        ${!showCall && calledNow && n <= 2 ? '<span class="badge live">Last card called</span>' : ''}
       </div>
+      ${showCall ? `<button type="button" class="lc-call" data-lc="lc-call"><span class="lc-call-big">Last card!</span><span class="lc-call-hint">${callHint}</span></button>` : ''}
       <div class="lc-hand" role="group" aria-label="Your cards">${list.map((c) => {
         const ok = playable(c);
-        return `<button type="button" class="lc-card${ok ? ' ok' : ''}${mine && !ok ? ' dim' : ''}" data-action="lc-select" data-card="${esc(c.id)}" aria-pressed="${c.id === sel}" aria-label="${esc(cardName(c))}${ok ? ', playable' : ''}">${face(c)}</button>`;
+        return `<button type="button" class="lc-card${ok ? ' ok' : ''}${mine && !ok ? ' dim' : ''}" data-lc="lc-select" data-card="${esc(c.id)}" aria-pressed="${c.id === sel}" aria-label="${esc(cardName(c))}${ok ? ', playable' : ''}">${face(c)}</button>`;
       }).join('')}</div>
       ${actions}`}
     </section>
@@ -617,6 +681,7 @@ function overScreen(ctx) {
 }
 
 export function render(ctx) {
+  latest = ctx;
   if (!ctx.isHost && inbox.unsub) stopInbox();
   const s = ctx.room.status;
   if (s === 'play' && ctx.room.hand) return playScreen(ctx);
