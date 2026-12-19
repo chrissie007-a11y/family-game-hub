@@ -35,6 +35,18 @@ level picker (no words on the cards). Code: `src/games/lastcard.js`. Moves go
 to `private/<code>/guesses/<uid>/<id>` (existing rule, so no rules change);
 the host's phone checks each move with `referee()` and deals.
 
+**Spin & Snag** (was Pass the Hand; reworked Dec 19, 2026): a drafting game in
+three rounds. A little animated table carries your hand: snag one thing, and the
+rest spin on to the next player. The host picks a theme in the waiting room:
+Sweet Shop (macarons, cones and scoops, sundaes and cherries on a conveyor
+belt), Closet Swap (tees, sneakers, gowns and hangers on a two-rail clothing
+rack) or Treasure Hunt (gems, maps and chests on a lazy susan). Every theme uses
+the same deck and scoring. Code: `src/games/passhand.js` (game id is still
+`passhand`), scoring in `passhand-cards.js`, names and cute art in
+`passhand-themes.js`, the animated tables in `passhand-scene.js`. Theme is
+`rooms/<code>/settings/theme` (no rules change). Animations take a negative
+delay from when they started, so live redraws don't restart them.
+
 ## Accounts
 
 No account needed: players sign in anonymously and the device remembers
