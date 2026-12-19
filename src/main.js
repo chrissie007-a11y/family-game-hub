@@ -15,7 +15,7 @@ import * as passhand from './games/passhand.js';
 import * as outfitduel from './games/outfitduel.js';
 import { esc, newCode, roomLink, brandMark, gameArt } from './ui.js';
 
-export const HUB_NAME = 'The BoardRoom';
+export const HUB_NAME = 'My BoardRoom';
 // Hub games, keyed by id. Each module exports render, start, handle, hostTick
 // and optionally lobbyPanel and defaultSettings. Who Said That? was removed Dec 18.
 const GAME_MODULES = { fillblank, dontsay, lastcard, heist, bingo, rushhour, passhand, outfitduel };
@@ -380,7 +380,7 @@ async function share(code) {
 function topbar() {
   const p = state.profile;
   return `<header class="topbar">
-    <a class="brand" href="#/" aria-label="${HUB_NAME} home">${brandMark}<span class="display wordmark">The Board<span>Room</span></span></a>
+    <a class="brand" href="#/" aria-label="${HUB_NAME} home">${brandMark}<span class="display wordmark">My Board<span>Room</span></span></a>
     ${p ? `<a class="me-chip" href="#/me" aria-label="Edit your name and color">${token(p.color, 34)}<span>${esc(p.name)}</span></a>` : ''}
   </header>
   ${usingEmulator ? '<p class="banner small" style="margin-bottom:14px">Test mode: running on the local Firebase emulator, not the real database.</p>' : ''}
@@ -570,7 +570,7 @@ function pickRow(g, on) {
 
 function privacyPicker(isPrivate, action) {
   return `<div class="levels" role="group" aria-label="Who can find this table" style="grid-template-columns:repeat(2,1fr)">
-    <button type="button" class="level" data-action="${action}" data-v="0" aria-pressed="${!isPrivate}"><strong>Open</strong><span>Shows in Open tables for anyone on The BoardRoom.</span></button>
+    <button type="button" class="level" data-action="${action}" data-v="0" aria-pressed="${!isPrivate}"><strong>Open</strong><span>Shows in Open tables for anyone on ${HUB_NAME}.</span></button>
     <button type="button" class="level" data-action="${action}" data-v="1" aria-pressed="${isPrivate}"><strong>Private</strong><span>Hidden. Only people with your link or code can join.</span></button>
   </div>`;
 }
@@ -589,7 +589,7 @@ function createScreen() {
     return `${topbar()}
   <main class="card stack pop center" style="max-width:560px;margin:0 auto">
     <h1>New games are on the way</h1>
-    <p class="muted">There's no game to start in The BoardRoom just yet. The next one is being built.</p>
+    <p class="muted">There's no game to start in ${HUB_NAME} just yet. The next one is being built.</p>
     ${cozy ? `<a class="btn primary block" href="${cozy.external}" target="_blank" rel="noopener">Play ${esc(cozy.name)} in Claude</a>` : ''}
     <a class="linkish center" href="#/">Back</a>
   </main>`;

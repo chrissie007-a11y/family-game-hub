@@ -1,4 +1,4 @@
-# The BoardRoom: family game hub (like board games!)
+# My BoardRoom: family game hub (like board games!)
 
 A free family game hub. Start a table, share a 4-letter code or link, and
 anyone can join from their phone with no account: just a name and a color.
@@ -55,7 +55,7 @@ No account needed: players sign in anonymously and the device remembers
 them. Optional "Save my profile with Google" links the guest profile to a
 Google account (same id, nothing lost) so it follows them to other devices.
 Needs Firebase console > Authentication > Sign-in method > Google enabled,
-and the site's domain (e.g. `<user>.github.io`) under Authentication >
+and the site's domains (`myboardroom.party` and `chrissie007-a11y.github.io`) under Authentication >
 Settings > Authorized domains.
 
 ## How it is hosted (free)
@@ -63,6 +63,9 @@ Settings > Authorized domains.
 - **Website:** GitHub Pages (free) builds and serves the site from this repo
   on every push to `main` (see `.github/workflows/pages.yml`). Firebase
   Hosting also works: `npx firebase deploy --only hosting`.
+- **Domain:** https://myboardroom.party (registered Dec 19, 2026). `public/CNAME`
+  holds the name; the domain is also set in the repo's Settings > Pages >
+  Custom domain. The old github.io address redirects there.
 - **Live data:** Firebase Realtime Database on the free Spark plan, with
   anonymous sign-in. No credit card needed.
 
