@@ -61,5 +61,6 @@ export const GAMES = [
   },
   { id: 'lighthouse', name: 'Lighthouse Night', ready: false, blurb: 'Team up to guide boats home through a storm.', meta: 'Coming soon', art: 'lighthouse', grad: 'linear-gradient(135deg, #e8a93a, #a4600f)' },
   { id: 'dontsay', name: "Don't Say It", ready: true, blurb: 'Get your team to guess the word without saying the banned ones. Over 2,000 words.', meta: '4 to 12 players · 20 min', art: 'buzzer', grad: 'linear-gradient(135deg, #ef7a5a, #a8392a)' },
+  { id: 'passhand', name: 'Pass the Hand', ready: true, blurb: 'Keep one card, pass the rest. Build combos while you watch what your neighbors collect.', meta: '2 to 10 players · 25 min', art: 'fan', grad: 'linear-gradient(135deg, #2a5f6b 0%, #163a44 55%, #0d2229 100%)' },
 ];
 export const gameById = (id) => GAMES.find((g) => g.id === id);
