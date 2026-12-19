@@ -19,7 +19,7 @@ import { esc, shuffle } from '../ui.js';
 
 export const defaultSettings = { target: 10, window: 20 };
 // The hub's Family / Grown-ups / After Dark picker has nothing to choose here.
-export const usesCardLevel = false;
+export const noCardLevel = true;
 
 const FINE = 2;
 const START_POCKET = 2;
