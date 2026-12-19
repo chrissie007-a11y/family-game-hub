@@ -125,10 +125,10 @@ export function hostTick(ctx) {
   if (late.length) once(`deal-${late.join(',')}`, () => dealLate(ctx, late));
 
   const r = room.round;
-  const players = playersOf(room).filter(([u, p]) => p.online && u !== r.judge).map(([u]) => u);
-  const done = room.done || {};
-  const plays = Object.keys(done).filter((u) => u !== r.judge).length;
-  if (room.status === 'play' && players.length && players.every((u) => done[u]) && plays >= 1) {
+  // Wait for everyone still seated, even if their phone dropped for a moment.
+  // Only the host can choose to go on without away players (Show cards now).
+  const { missing, plays } = playState(room);
+  if (room.status === 'play' && !missing.length && plays >= 1) {
     once(`judge-${r.rid}`, () => toJudging(ctx));
   }
   if (room.status === 'judge' && room.pick) {
@@ -282,10 +282,17 @@ export async function handle(act, el, ctx) {
     case 'fb-judge-confirm': {
       const id = ctx.ui.fbPick?.rid === room.round.rid ? ctx.ui.fbPick.id : null;
       if (!id) { ctx.toast('Tap your favorite first.'); return; }
+      if (room.status !== 'judge') return;
       await set(ref(db, `rooms/${code}/pick`), id);
       break;
     }
-    case 'fb-force': busy.delete(`judge-${room.round.rid}`); once(`judge-${room.round.rid}`, () => toJudging(ctx)); break;
+    case 'fb-force': {
+      const { missing, away, plays } = playState(room);
+      if (room.status !== 'play' || !plays || away.length !== missing.length) { ctx.toast('Still waiting on players who are here.'); return; }
+      busy.delete(`judge-${room.round.rid}`);
+      once(`judge-${room.round.rid}`, () => toJudging(ctx));
+      break;
+    }
     case 'fb-skip': skipPrompt(ctx); break;
     case 'fb-next': nextRound(ctx); break;
     case 'fb-end': if (confirm('End the game now and show the final scores?')) await update(ref(db, `rooms/${code}`), { status: 'over' }); break;
@@ -324,9 +331,18 @@ function judgeLine(ctx) {
 function waitingOn(ctx) {
   const { room } = ctx;
   const done = room.done || {};
-  const list = playersOf(room).filter(([u, p]) => p.online && u !== room.round.judge);
+  const list = playersOf(room).filter(([u]) => u !== room.round.judge);
   return `<div class="row" style="gap:8px" aria-label="Who has played">${list.map(([u, p]) => `
-    <span class="chip" style="${done[u] ? 'background:var(--mint-soft)' : 'border-style:dashed;opacity:.75'}">${token(p.color, 26)}${esc(p.name)}${done[u] ? ' ✓' : ''}<span class="sr-only">${done[u] ? ' has played' : ' is still choosing'}</span></span>`).join('')}</div>`;
+    <span class="chip" style="${done[u] ? 'background:var(--mint-soft)' : 'border-style:dashed;opacity:.75'}">${token(p.color, 26)}${esc(p.name)}${done[u] ? ' ✓' : (p.online === false ? ' · away' : '')}<span class="sr-only">${done[u] ? ' has played' : ' is still choosing'}</span></span>`).join('')}</div>`;
+}
+
+// Who still has to play this round, and how many have played.
+function playState(room) {
+  const r = room.round;
+  const done = room.done || {};
+  const seated = playersOf(room).filter(([u]) => u !== r.judge);
+  const missing = seated.filter(([u]) => !done[u]);
+  return { missing, away: missing.filter(([, p]) => p.online === false), plays: seated.length - missing.length };
 }
 
 function hostTools(ctx, extra = '') {
@@ -340,8 +356,10 @@ function playScreen(ctx) {
   const isJudge = r.judge === uid;
   const cards = watchHand(ctx);
   const played = room.done?.[uid];
-  const plays = Object.keys(room.done || {}).filter((u) => u !== r.judge).length;
-  const tools = hostTools(ctx, `${plays >= 1 ? '<button class="btn small" data-action="fb-force">Show cards now</button>' : ''}<button class="btn small" data-action="fb-skip">New prompt</button>`);
+  const { missing, away, plays } = playState(room);
+  // Going on early is only offered when everyone left to play is away.
+  const canForce = plays >= 1 && missing.length && away.length === missing.length;
+  const tools = hostTools(ctx, `${canForce ? `<button class="btn small" data-action="fb-force">Go on without ${esc(away.map(([, p]) => p.name).join(' & '))}</button>` : ''}<button class="btn small" data-action="fb-skip">New prompt</button>`);
 
   if (isJudge || played) {
     const mine = ctx.ui.fbPlayed?.rid === r.rid ? ctx.ui.fbPlayed.text : '';
