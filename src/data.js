@@ -16,7 +16,7 @@ export const COLORS = [
 
 export const colorById = (id) => COLORS.find((c) => c.id === id) || COLORS[0];
 
-const SYMBOL_PATHS = {
+export const SYMBOL_PATHS = {
   star: '<path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.9l-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z"/>',
   dot: '<circle cx="12" cy="12" r="5.5"/>',
   diamond: '<path d="M12 3l7 9-7 9-7-9z"/>',
@@ -79,6 +79,7 @@ export const GAMES = [
   { id: 'dontsay', name: "Don't Say It", ready: true, blurb: 'Get your team to guess the word without saying the banned ones. Over 2,000 words.', meta: '4 to 12 players · 20 min', art: 'buzzer', grad: 'linear-gradient(135deg, #ef7a5a, #a8392a)' },
   { id: 'rushhour', name: 'Rush Hour', ready: true, blurb: 'A two-minute team rush on a busy clothing-store floor. Pull the right piece, color and size before customers walk out.', meta: '2 to 8 players · 2 min', art: 'hanger', grad: 'linear-gradient(135deg, #1f3a6b 0%, #14284b 55%, #0b1830 100%)' },
   { id: 'wordgrid', name: 'Word Grid', ready: true, blurb: 'Everyone races the same grid of letters. Chain touching tiles into words; the ones nobody else found score.', meta: '1 to 10 players · 3 min a round', art: 'grid', grad: 'linear-gradient(135deg, #2b2f40 0%, #171a24 55%, #0d0f16 100%)' },
+  { id: 'land', name: 'Lay of the Land', ready: true, blurb: 'Draw a countryside tile, fit it to the map, and claim towns, roads, abbeys and meadows with your pawns.', meta: '2 to 6 players · 40 min', art: 'tiles', grad: 'linear-gradient(135deg, #7fa860 0%, #4d7a3c 50%, #2b4a26 100%)' },
   { id: 'passhand', name: 'Spin & Snag', ready: true, blurb: 'A little table spins treats, clothes or treasure around to you. Snag one, pass the rest, and build the best combos.', meta: '2 to 10 players · 25 min', art: 'spin', grad: 'linear-gradient(135deg, #ec7aa2 0%, #a8407a 55%, #5a1d4a 100%)' },
 ];
 export const gameById = (id) => GAMES.find((g) => g.id === id);
@@ -100,6 +101,7 @@ export const GAME_CATEGORIES = {
   dontsay:    ['party', 'word'],
   wordgrid:   ['word'],
   cozy:       ['board'],
+  land:       ['board'],
   bingo:      ['shift'],
   rushhour:   ['shift'],
   outfitduel: ['shift', 'party'],
