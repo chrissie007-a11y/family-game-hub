@@ -108,6 +108,19 @@
           }
         }
       }
+    },
+    "cozy": {
+      "$code": {
+        ".read": "auth != null && root.child('rooms/' + $code + '/players/' + auth.uid).exists()",
+        ".write": "auth != null && root.child('rooms/' + $code + '/players/' + auth.uid).exists()",
+        "c": {
+          "$coll": {
+            "$id": {
+              ".validate": "newData.hasChildren(['j']) && newData.child('j').isString() && newData.child('j').val().length < 400000"
+            }
+          }
+        }
+      }
     }
   }
 }
