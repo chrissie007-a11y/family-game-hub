@@ -8,6 +8,7 @@ import familyF from './words/family-f.js';
 import familyG from './words/family-g.js';
 import grownupsB from './words/grownups-b.js';
 import afterdarkB from './words/afterdark-b.js';
+import { PACKS } from './words/packs/index.js';
 
 // Levels: family (kid-safe), grownups (cheeky), afterdark (adults only).
 
@@ -402,8 +403,35 @@ function build(sets) {
   return out;
 }
 
-export const WORDS = build([
+// The Default pack: every word that was in the game before packs.
+const DEFAULT_WORDS = build([
   ['family', [family, familyA, familyB, familyC, familyD, familyE, familyF, familyG]],
   ['grownups', [grownups, grownupsB]],
   ['afterdark', [afterdark, afterdarkB]],
-]);
+]).map((w) => ({ ...w, pack: 'default' }));
+
+// Extra packs (words/packs). Ids are "p-<pack>-<word>", so a pack word never
+// clashes with a Default word or another pack's. A word can be in more than
+// one pack; when both packs are on, the deck keeps it once.
+function packWords(pack) {
+  const seen = new Set();
+  const out = [];
+  for (const line of String(pack.words || '').trim().split('\n')) {
+    const [word, ...rest] = line.split('|').map((x) => x.trim());
+    const banned = rest.filter(Boolean);
+    const key = slug(word || '');
+    if (!key || banned.length < 3 || seen.has(key)) continue;
+    seen.add(key);
+    out.push({ id: `p-${pack.id}-${key}`, word, banned: banned.slice(0, 4), level: pack.level || 'family', pack: pack.id });
+  }
+  return out;
+}
+
+export const WORDS = [...DEFAULT_WORDS, ...PACKS.flatMap(packWords)];
+export const looseKey = (word) => slug(word).replace(/-/g, '').replace(/s$/, '');
+
+// The packs a host can pick: Default first, then the rest, newest last.
+export const WORD_PACKS = [
+  { id: 'default', name: 'Default', blurb: 'The original deck: over 2,000 words.', level: 'family', added: '', count: DEFAULT_WORDS.length },
+  ...PACKS.map((p) => ({ id: p.id, name: p.name, blurb: p.blurb || '', level: p.level || 'family', added: p.added || '', count: WORDS.filter((w) => w.pack === p.id).length })),
+];
