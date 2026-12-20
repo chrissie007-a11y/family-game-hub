@@ -108,3 +108,14 @@ Note: firebase-tools 15+ needs Java 25, so this repo pins firebase-tools 14.
 Add a module in `src/games/` that exports `render`, `start`, `handle`,
 `hostTick`, and optionally `lobbyPanel` and `defaultSettings`; register it in
 `GAME_MODULES` in `src/main.js` and in `GAMES` in `src/data.js`.
+
+## Don't Say It word packs
+
+The original deck is the **Default** pack. Extra themed packs live in
+`src/games/words/packs/`, one file each, listed in `packs/index.js` (newest last).
+The host turns packs on in the waiting room: Default plus up to 10 add-on packs
+at a time. New packs show a "New" badge for 3 days. Pack ids never change.
+Before publishing a pack, run `node scripts/check-word-packs.mjs` (format,
+at least 40 words, four banned words each, at most 15% overlap with Default).
+A daily scheduled task adds one new pack.
+

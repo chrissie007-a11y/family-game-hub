@@ -9,11 +9,20 @@
 // each finished turn.
 
 import { ref, update, set, get, remove, push, onValue } from 'firebase/database';
-import { WORDS } from './dontsay-words.js';
+import { WORDS, WORD_PACKS, looseKey } from './dontsay-words.js';
 import { token, levelById, DECK_LEVELS } from '../data.js';
 import { esc, shuffle } from '../ui.js';
 
-export const defaultSettings = { deck: 'family', seconds: 60, rounds: 4 };
+export const defaultSettings = { deck: 'family', seconds: 60, rounds: 4, packs: ['default'] };
+
+// Which word packs this table plays with (always at least one).
+export function packsOf(room) {
+  const raw = room.settings?.packs;
+  const list = (Array.isArray(raw) ? raw : raw ? Object.values(raw) : defaultSettings.packs).filter((id) => WORD_PACKS.some((p) => p.id === id));
+  const extras = list.filter((id) => id !== 'default').slice(0, 10);
+  const capped = [...(list.includes('default') ? ['default'] : []), ...extras];
+  return capped.length ? capped : ['default'];
+}
 export const TEAMS = { A: { name: 'Team Teal', cls: 'team-a' }, B: { name: 'Team Amber', cls: 'team-b' } };
 const other = (t) => (t === 'A' ? 'B' : 'A');
 
@@ -81,6 +90,7 @@ export function lobbyPanel(ctx) {
       ${isHost ? `<div class="row"><button type="button" class="btn ghost small" data-action="ds-shuffle">Shuffle teams</button></div>
       <p class="small muted">Everyone can pick a team. As host, you can also tap a name to move them, or shuffle.</p>` : '<p class="small muted">Pick a team, or leave it to the host.</p>'}
     </div>
+    ${packPicker(ctx)}
     ${isHost ? `
     <div class="stack" style="gap:8px"><strong>Seconds per turn</strong>
       <div class="row">${[45, 60, 90].map((n) => `<button type="button" class="chip" data-action="ds-seconds" data-n="${n}" aria-pressed="${n === secs}" style="padding:6px 16px">${n}</button>`).join('')}</div></div>
@@ -95,6 +105,24 @@ export function lobbyPanel(ctx) {
       <button class="btn small" data-action="ds-add">Add word</button>
       ${mine ? `<p class="small muted">${mine} family word${mine === 1 ? '' : 's'} added. They're shuffled in when they fit the card level.</p>` : ''}
     </div>`;
+}
+
+// Word packs: Default (the original deck) plus themed packs. The host turns
+// any mix on; everyone else sees which are on.
+const NEW_DAYS = 3;
+export const MAX_PACKS = 10; // add-on packs on at once (Default doesn't count)
+function packPicker(ctx) {
+  const { room, isHost } = ctx;
+  const on = new Set(packsOf(room));
+  const fresh = (p) => p.added && Date.now() - Date.parse(`${p.added}T12:00:00`) < NEW_DAYS * 86400000;
+  const label = (p) => `${esc(p.name)} <span class="small muted">${p.count.toLocaleString()}</span>${fresh(p) ? ' <span class="badge live">New</span>' : ''}`;
+  if (!isHost) {
+    const names = WORD_PACKS.filter((p) => on.has(p.id)).map((p) => esc(p.name));
+    return `<p><strong>Word packs:</strong> ${names.join(', ')}</p>`;
+  }
+  const extras = [...on].filter((id) => id !== 'default').length;
+  return `<div class="stack" style="gap:8px"><strong>Word packs</strong> <span class="small muted">Optional extras to shuffle in with the Default deck, up to ${MAX_PACKS} at a time${WORD_PACKS.length > 1 ? ` (${extras} of ${MAX_PACKS} on)` : ''}.</span>
+    <div class="row" style="gap:6px;flex-wrap:wrap" role="group" aria-label="Word packs">${[...WORD_PACKS].sort((a, b) => (a.id === 'default' ? -1 : b.id === 'default' ? 1 : (b.added || '').localeCompare(a.added || ''))).map((p) => `<button type="button" class="chip" data-action="ds-pack" data-pack="${esc(p.id)}" aria-pressed="${on.has(p.id)}" title="${esc(p.blurb)}" style="padding:6px 12px">${label(p)}</button>`).join('')}</div></div>`;
 }
 
 /* ---------- Host ---------- */
@@ -141,11 +169,19 @@ function buildDeck(room) {
   const max = levelById(room.settings?.deck || 'family').rank;
   const fits = (lvl) => levelById(lvl).rank <= max;
   const custom = Object.entries(room.custom || {}).filter(([, c]) => fits(c.level)).map(([id]) => `x-${id}`);
-  const all = WORDS.filter((w) => fits(w.level)).map((w) => w.id);
+  const packs = new Set(packsOf(room));
+  const keys = new Set();
+  const all = WORDS.filter((w) => packs.has(w.pack) && fits(w.level)).filter((w) => {
+    // The same word in two packs that are both on is dealt once.
+    const k = looseKey(w.word);
+    if (keys.has(k)) return false;
+    keys.add(k);
+    return true;
+  }).map((w) => w.id);
   let seen = loadSeen();
   let unseen = all.filter((id) => !seen.has(id));
-  // Nearly through the whole deck: start a fresh cycle.
-  if (unseen.length < 150) { saveSeen(new Set()); seen = new Set(); unseen = all; }
+  // Nearly through these packs: start a fresh cycle (only these words).
+  if (unseen.length < Math.min(150, Math.ceil(all.length / 3))) { all.forEach((id) => seen.delete(id)); saveSeen(seen); unseen = all; }
   const built = [...shuffle(unseen), ...shuffle(all.filter((id) => seen.has(id)))];
   // Family words spread through the first part of the deck.
   const deck = [...built];
@@ -246,6 +282,17 @@ export async function handle(act, el, ctx) {
     case 'ds-seconds': await update(ref(db, `rooms/${code}/settings`), { seconds: Number(el.dataset.n) }); break;
     case 'ds-rounds': await update(ref(db, `rooms/${code}/settings`), { rounds: Number(el.dataset.n) }); break;
     case 'ds-level': ctx.ui.dsLevel = el.dataset.level; ctx.render(); break;
+    case 'ds-pack': {
+      const on = new Set(packsOf(room));
+      const id = el.dataset.pack;
+      if (on.has(id)) { if (on.size === 1) { ctx.toast('Keep at least one word pack on.'); return; } on.delete(id); }
+      else {
+        if (id !== 'default' && [...on].filter((x) => x !== 'default').length >= MAX_PACKS) { ctx.toast(`Up to ${MAX_PACKS} word packs at a time. Turn one off first.`); return; }
+        on.add(id);
+      }
+      await update(ref(db, `rooms/${code}/settings`), { packs: WORD_PACKS.map((p) => p.id).filter((x) => on.has(x)) });
+      break;
+    }
     case 'ds-join': await set(ref(db, `rooms/${code}/teams/${uid}`), el.dataset.team); break;
     case 'ds-shuffle': {
       const ids = playersOf(room).map(([u]) => u).sort(() => Math.random() - 0.5);

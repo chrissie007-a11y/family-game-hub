@@ -1,0 +1,10 @@
+// Don't Say It word packs. Everything in the original deck is the Default
+// pack (dontsay-words.js). Each extra pack is one file in this folder; add a
+// new pack by adding its file and one line here (newest last). Pack ids must
+// never change, because players' "already seen" lists use them.
+// Check before publishing: node scripts/check-word-packs.mjs
+import desserts from './desserts.js';
+
+export const PACKS = [
+  desserts,
+];
