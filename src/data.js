@@ -55,8 +55,8 @@ export const GAMES = [
     meta: '3 to 10 players · 20 min', art: 'cards', grad: 'linear-gradient(135deg, #2a2d3a 0%, #15161c 60%, #0b0c10 100%)',
   },
   {
-    id: 'cozy', name: 'Cozy Isles', ready: true, external: 'https://claude.ai/artifact/U7jLXig2hjdvCECdr7tuiG',
-    blurb: 'Build roads and towns on a cute island. Plays in Claude for now.',
+    id: 'cozy', name: 'Cozy Isles', ready: true,
+    blurb: 'Build roads and towns on a cute island, trade with each other, and play with your house rules.',
     meta: '2 to 6 players · 60 min', art: 'island', grad: 'linear-gradient(135deg, #3fd0c2 0%, #12a39a 45%, #0b6f74 100%)',
   },
   {

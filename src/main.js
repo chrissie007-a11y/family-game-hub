@@ -15,12 +15,13 @@ import * as passhand from './games/passhand.js';
 import * as outfitduel from './games/outfitduel.js';
 import * as wordgrid from './games/wordgrid.js';
 import * as land from './games/land.js';
+import * as cozy from './games/cozy.js';
 import { esc, newCode, roomLink, brandMark, gameArt } from './ui.js';
 
 export const HUB_NAME = 'My BoardRoom';
 // Hub games, keyed by id. Each module exports render, start, handle, hostTick
 // and optionally lobbyPanel and defaultSettings. Who Said That? was removed Dec 18.
-const GAME_MODULES = { fillblank, dontsay, lastcard, heist, bingo, rushhour, passhand, outfitduel, wordgrid, land };
+const GAME_MODULES = { fillblank, dontsay, lastcard, heist, bingo, rushhour, passhand, outfitduel, wordgrid, land, cozy };
 const playableGames = () => GAMES.filter((g) => g.ready && !g.external && GAME_MODULES[g.id]);
 const LOBBY_MAX_AGE = 8 * 60 * 60 * 1000;
 
@@ -233,12 +234,14 @@ function cleanUpMyOldTables(list) {
   for (const l of list) {
     if (cleanedUp.has(l.code) || l.code === state.roomCode) continue;
     const gone = !GAME_MODULES[l.game];
-    const stale = Date.now() - (l.createdAt || 0) > LOBBY_MAX_AGE * 3;
+    // A Cozy Isles game can be paused for days, so its island is kept a week.
+    const stale = Date.now() - (l.createdAt || 0) > LOBBY_MAX_AGE * (l.game === 'cozy' ? 21 : 3);
     cleanedUp.add(l.code);
     get(ref(db, `rooms/${l.code}/host`)).then(async (snap) => {
       if (snap.val() !== state.uid) return;
       if (gone || stale) {
         await update(ref(db), { [`lobbies/${l.code}`]: null });
+        if (l.game === 'cozy') await remove(ref(db, `cozy/${l.code}`)).catch(() => {});
         return remove(ref(db, `rooms/${l.code}`));
       }
       // A game I hosted that already ended, but is still listed: unlist it.
@@ -404,6 +407,7 @@ async function leaveTable() {
       } else {
         await remove(ref(db, `lobbies/${code}`));
         await remove(ref(db, `private/${code}`));
+        if (room.game === 'cozy') await remove(ref(db, `cozy/${code}`)).catch(() => {});
         await remove(ref(db, `rooms/${code}`));
         go('/');
         return;

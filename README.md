@@ -8,7 +8,12 @@ with a blank, everyone plays an answer card from a 7-card hand (or writes their
 own, 3 per game), the judge picks a favorite blind, first to 5/7/10 wins. Host
 picks the card level (Family / Grown-ups / After Dark); family can add their own
 prompt and answer cards. Code: `src/games/fillblank.js`, cards in
-`fillblank-cards.js`. Cozy Isles is linked from the shelf (it still runs in Claude).
+`fillblank-cards.js`. **Cozy Isles** (moved from Claude Dec 19, 2026): the Catan-style island game,
+unchanged, at `cozy/index.html` (a copy of the Claude artifact). `src/cozy-bridge.js`
+answers the game's `window.claude.use('db' | 'user' | 'room')` calls with Firebase,
+under `cozy/<table code>`; only players seated at that My BoardRoom table can read or
+write it. `src/games/cozy.js` is the hub table and the Go to the island button.
+To change the game, edit `cozy/index.html` (its one big inline script).
 **Customer Bingo** (built Dec 19, 2026): a shift-long bingo card for retail
 coworkers, in a made-up preppy "Dockside" look (navy, red, white). Each player's
 5 by 5 card is dealt from the room seed and their id, marks live in
