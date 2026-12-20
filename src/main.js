@@ -13,16 +13,23 @@ import * as bingo from './games/bingo.js';
 import * as rushhour from './games/rushhour.js';
 import * as passhand from './games/passhand.js';
 import * as outfitduel from './games/outfitduel.js';
+import * as wordgrid from './games/wordgrid.js';
 import { esc, newCode, roomLink, brandMark, gameArt } from './ui.js';
 
 export const HUB_NAME = 'My BoardRoom';
 // Hub games, keyed by id. Each module exports render, start, handle, hostTick
 // and optionally lobbyPanel and defaultSettings. Who Said That? was removed Dec 18.
-const GAME_MODULES = { fillblank, dontsay, lastcard, heist, bingo, rushhour, passhand, outfitduel };
+const GAME_MODULES = { fillblank, dontsay, lastcard, heist, bingo, rushhour, passhand, outfitduel, wordgrid };
 const playableGames = () => GAMES.filter((g) => g.ready && !g.external && GAME_MODULES[g.id]);
 const LOBBY_MAX_AGE = 8 * 60 * 60 * 1000;
 
 const app = document.getElementById('app');
+
+// Where this device keeps the player's profile. Defined before `state`,
+// which reads them straight away (see loadProfile below).
+const PROFILE_KEY = 'hub.profile';
+const PROFILE_COOKIE = 'hub_profile';
+const COOKIE_DAYS = 400; // the longest browsers allow
 
 const state = {
   uid: null,
@@ -43,9 +50,6 @@ const state = {
 // The profile is kept in two places on this device: local storage and a
 // long-lived cookie. Some browsers clear one but not the other (privacy
 // cleaners, storage pressure), so either one is enough to remember you.
-const PROFILE_KEY = 'hub.profile';
-const PROFILE_COOKIE = 'hub_profile';
-const COOKIE_DAYS = 400; // the longest browsers allow
 
 function readCookie(name) {
   const hit = document.cookie.split('; ').find((c) => c.startsWith(name + '='));
@@ -722,8 +726,8 @@ function waitingRoom(room) {
         ${mod.noCardLevel ? '' : `<div class="stack" style="gap:8px"><strong>Card level</strong>${levelPicker(deck, 'room-deck')}</div>`}
         <div class="stack" style="gap:8px"><strong>Who can find it</strong>${privacyPicker(!!room.settings?.private, 'room-private')}</div>
         ${lockToggle(room)}
-        <button class="btn go block" data-action="start" ${count < 2 ? 'disabled' : ''}>Start the game</button>
-        <p class="small muted center">${count < 3 ? 'Best with 3 or more players. You can start with 2 to try it out.' : 'Everyone here? Start when ready.'}</p>`
+        <button class="btn go block" data-action="start" ${count < (mod.minPlayers || 2) ? 'disabled' : ''}>Start the game</button>
+        <p class="small muted center">${count < 3 ? `Best with 3 or more players. You can start with ${mod.minPlayers === 1 ? 'just you to practice' : '2 to try it out'}.` : 'Everyone here? Start when ready.'}</p>`
         : `<p class="banner center">Waiting for ${esc(room.players?.[room.host]?.name || 'the host')} to start…</p>`}
       <button class="linkish" data-action="leave">Leave this table</button>
     </section>
