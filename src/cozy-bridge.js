@@ -13,7 +13,7 @@
 // The game asks for documents by its own names (tables/main and
 // tables/main/seats/<id>); a collection's "/" becomes "|" in the key.
 
-import { ref, set, get, remove, onValue, onDisconnect, serverTimestamp } from 'firebase/database';
+import { ref, set, get, update, remove, onValue, onDisconnect, serverTimestamp } from 'firebase/database';
 import { db, signIn } from './firebase.js';
 
 const params = new URLSearchParams(location.search);
@@ -38,7 +38,11 @@ function makeDoc(path) {
     async delete() { await remove(r); },
     async get() { const s = await get(r); return docSnap(split(path).id, s.val()); },
     onSnapshot(cb, err) {
-      return onValue(r, (s) => cb(docSnap(split(path).id, s.val())), (e) => err && err(e));
+      return onValue(r, (s) => {
+        const snap = docSnap(split(path).id, s.val());
+        if (path === 'tables/main') onIsland(snap.data());
+        cb(snap);
+      }, (e) => err && err(e));
     },
   };
 }
@@ -121,6 +125,173 @@ function prefill() {
   tryFill();
 }
 
+/* ---------- One lobby: the island's, with the My BoardRoom table on top ---------- */
+
+let me = null;
+let hubRoom = null;     // rooms/<code> from My BoardRoom
+let island = null;      // the game's own saved table (tables/main)
+const hubLink = () => new URL(`../#/r/${code}`, location.href).href;
+const isHubHost = () => !!hubRoom && hubRoom.host === me;
+const escHtml = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// Keep My BoardRoom up to date from the island: who is here, whether the game
+// has started, and the table's place in Open tables.
+function onIsland(data) {
+  island = data;
+  syncHub();
+  autoStart();
+}
+let lastStatus = '';
+let lastListing = '';
+function syncHub() {
+  if (!isHubHost()) return;
+  const phase = island?.phase;
+  const status = !island || phase === 'lobby' ? 'lobby' : phase === 'over' ? 'over' : 'play';
+  if (status !== lastStatus && status !== hubRoom.status) update(ref(db, `rooms/${code}`), { status }).catch(() => {});
+  lastStatus = status;
+  const players = Object.values(hubRoom.players || {});
+  const hidden = hubRoom.settings?.private || status === 'over';
+  const listing = hidden ? null : {
+    game: 'cozy', name: hubRoom.name || 'Cozy Isles', hostName: hubRoom.players?.[me]?.name || '',
+    createdAt: hubRoom.createdAt || Date.now(), count: players.length,
+    online: Math.max(1, players.filter((p) => p.online).length),
+    status: status === 'lobby' ? 'lobby' : 'playing', deck: 'family',
+  };
+  const key = JSON.stringify(listing);
+  if (key === lastListing) return;
+  lastListing = key;
+  const lr = ref(db, `lobbies/${code}`);
+  if (!listing) { remove(lr).catch(() => {}); return; }
+  set(lr, listing).catch(() => {});
+  onDisconnect(ref(db, `lobbies/${code}/online`)).set(0).catch(() => {});
+}
+
+function presence() {
+  const r = ref(db, `rooms/${code}/players/${me}/online`);
+  onValue(ref(db, '.info/connected'), (s) => {
+    if (!s.val()) return;
+    onDisconnect(r).set(false).catch(() => {});
+    set(r, true).catch(() => {});
+  });
+  onValue(ref(db, `rooms/${code}`), (s) => {
+    hubRoom = s.val();
+    if (!hubRoom) return;
+    syncHub();
+    drawHubPanel();
+    autoStart();
+  });
+}
+
+// No island yet: the My BoardRoom host opens it straight away, so nobody
+// sees the game's "Host a new game" screen. Then everyone takes a seat.
+// Joining can be missed while the island is still being created, so it is
+// tried a few times until a seat shows up. Once seated, it never rejoins on
+// its own (someone who leaves their seat stays out).
+let hosted = false;
+let seatedOnce = false;
+let joinTries = 0;
+let lastJoin = 0;
+function autoStart() {
+  const home = document.getElementById('scHome');
+  const hostBtn = home && !home.classList.contains('hide') && home.querySelector('[data-a="host"]');
+  if (hostBtn && !hosted && isHubHost()) { hosted = true; hostBtn.click(); }
+  const lobbyOn = document.querySelector('#scLobby:not(.hide)');
+  if (!lobbyOn || seatedOnce) return;
+  const join = lobbyOn.querySelector('#lbJoin [data-a="join"]');
+  if (!join) { if (lobbyOn.querySelector('#lbJoin')?.innerHTML) seatedOnce = true; return; }
+  const nm = document.getElementById('nm');
+  if (!nm || !nm.value.trim() || joinTries >= 5 || Date.now() - lastJoin < 1500) return;
+  joinTries += 1;
+  lastJoin = Date.now();
+  setTimeout(() => { if (document.contains(join)) join.click(); else document.querySelector('#lbJoin [data-a="join"]')?.click(); autoStart(); }, 300);
+}
+setInterval(() => { if (!seatedOnce) autoStart(); }, 1600);
+
+const css = `
+body.br #scHome [data-a="host"], body.br #offNote { display: none }
+#brWait { text-align: center; font: 600 18px Fredoka, system-ui; margin-top: 12px }
+#brHub { margin-bottom: 12px }
+#brHub .brtop { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap }
+#brHub .brcode { font: 700 44px/1 Fredoka, system-ui; letter-spacing: .14em; color: #22324a }
+#brHub .brrow { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px }
+#brHub .brrow .btn { flex: 1 1 140px }
+#brHub .brnote { font-size: 13px; color: var(--mute); margin-top: 8px }
+#brHub .brseg { display: inline-flex; border: 3px solid var(--line); border-radius: 999px; overflow: hidden }
+#brHub .brseg button { min-height: 38px; padding: 0 14px; border: 0; background: var(--card); font: 700 14px Nunito, system-ui; color: #22324a }
+#brHub .brseg button[aria-pressed="true"] { background: var(--acc2) }
+#brBack { display: inline-block; margin-top: 8px; font-size: 14px; color: #22324a }
+`;
+function hubPanel() {
+  document.body.classList.add('br');
+  const st = document.createElement('style');
+  st.textContent = css;
+  document.head.appendChild(st);
+  const lobby = document.getElementById('scLobby');
+  if (lobby) {
+    const el = document.createElement('div');
+    el.className = 'panel';
+    el.id = 'brHub';
+    lobby.insertBefore(el, lobby.firstChild);
+  }
+  const home = document.getElementById('scHome');
+  if (home) {
+    const w = document.createElement('p');
+    w.id = 'brWait';
+    home.appendChild(w);
+  }
+  document.addEventListener('click', onHubClick);
+  new MutationObserver(autoStart).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+}
+
+function drawHubPanel() {
+  const el = document.getElementById('brHub');
+  const wait = document.getElementById('brWait');
+  if (!hubRoom) return;
+  const hostName = hubRoom.players?.[hubRoom.host]?.name || 'the host';
+  if (wait) wait.textContent = isHubHost() ? 'Opening the island…' : `Waiting for ${hostName} to open the island…`;
+  if (!el) return;
+  const priv = !!hubRoom.settings?.private;
+  const locked = !!hubRoom.settings?.locked;
+  const host = isHubHost();
+  el.innerHTML = `<div class="brtop">
+      <div><h2 style="margin:0">${escHtml(hubRoom.name || 'Cozy Isles')}</h2><small style="color:var(--mute)">Room code</small>
+        <div class="brcode" aria-label="Room code ${code.split('').join(' ')}">${code}</div></div>
+      ${host ? `<div class="brseg" role="group" aria-label="Who can find it">
+        <button type="button" data-br="open" aria-pressed="${!priv}">Open</button><button type="button" data-br="private" aria-pressed="${priv}">Private</button></div>` : ''}
+    </div>
+    <div class="brrow">
+      <button type="button" class="btn pri" data-br="share">Share the link</button>
+      <button type="button" class="btn" data-br="copy">Copy link</button>
+      ${host ? `<button type="button" class="btn" data-br="lock">${locked ? 'Reopen table' : 'Close table'}</button>` : ''}
+    </div>
+    <p class="brnote">${priv ? 'Private: only people with the link or code can join.' : 'Open: shows in Open tables on My BoardRoom.'} ${locked ? 'Closed: nobody new can join.' : 'Anyone with the link can join.'}</p>
+    <a id="brBack" href="../#/">← My BoardRoom</a>`;
+}
+
+async function onHubClick(e) {
+  const b = e.target.closest?.('[data-br]');
+  if (!b) return;
+  const act = b.dataset.br;
+  const link = hubLink();
+  if (act === 'share') {
+    if (navigator.share) { try { await navigator.share({ title: 'Cozy Isles', text: `Join my Cozy Isles table (code ${code})`, url: link }); return; } catch { /* fall back to copy */ } }
+    copy(link);
+  } else if (act === 'copy') copy(link);
+  else if (!isHubHost()) return;
+  else if (act === 'open' || act === 'private') {
+    await update(ref(db, `rooms/${code}/settings`), { private: act === 'private' }).catch(() => {});
+  } else if (act === 'lock') {
+    await update(ref(db, `rooms/${code}/settings`), { locked: !hubRoom.settings?.locked }).catch(() => {});
+  }
+}
+async function copy(t) {
+  try { await navigator.clipboard.writeText(t); flash('Link copied.'); } catch { prompt('Copy this link:', t); }
+}
+function flash(t) {
+  const n = document.querySelector('#brHub .brnote');
+  if (n) { const old = n.textContent; n.textContent = t; setTimeout(() => { n.textContent = old; }, 1600); }
+}
+
 let resolveReady;
 const ready = new Promise((r) => { resolveReady = r; });
 async function boot() {
@@ -135,7 +306,11 @@ async function boot() {
     resolveReady(null); // no such table: the game's own offline preview
     return;
   }
+  me = user.uid;
   prefill();
+  hubPanel();
+  presence();
+  autoStart();
   resolveReady({
     db: { doc: makeDoc, collection: makeCollection },
     user: { id: async () => user.uid },

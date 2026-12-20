@@ -763,6 +763,8 @@ function roomScreen() {
   }
   const mod = GAME_MODULES[room.game];
   if (!mod) return `${topbar()}<p class="card">This table is for a game this hub doesn't have yet.</p>`;
+  // A game with its own lobby and screens on another page (Cozy Isles).
+  if (mod.takeover) return `${topbar()}${mod.takeover(gameCtx())}`;
   if (room.status === 'lobby') return `${topbar()}${waitingRoom(room)}`;
   const isHost = room.host === state.uid;
   const foot = `<div class="room-foot">
