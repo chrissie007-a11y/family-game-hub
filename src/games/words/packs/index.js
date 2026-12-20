@@ -4,7 +4,9 @@
 // never change, because players' "already seen" lists use them.
 // Check before publishing: node scripts/check-word-packs.mjs
 import desserts from './desserts.js';
+import christmas from './christmas.js';
 
 export const PACKS = [
   desserts,
+  christmas,
 ];
