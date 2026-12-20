@@ -219,7 +219,10 @@ body.br #scHome [data-a="host"], body.br #offNote { display: none }
 #brHub .brseg { display: inline-flex; border: 3px solid var(--line); border-radius: 999px; overflow: hidden }
 #brHub .brseg button { min-height: 38px; padding: 0 14px; border: 0; background: var(--card); font: 700 14px Nunito, system-ui; color: #22324a }
 #brHub .brseg button[aria-pressed="true"] { background: var(--acc2) }
-#brBack { display: inline-block; margin-top: 8px; font-size: 14px; color: #22324a }
+#brHome { flex: none; color: #22324a; text-decoration: none; width: 36px; min-height: 34px; padding: 0 !important; margin-right: 2px }
+#brHome svg { width: 18px; height: 18px }
+#hd .brand { min-width: 0 }
+@media (max-width: 440px) { body.br.br-game .brand .brname { display: none } }
 `;
 function hubPanel() {
   document.body.classList.add('br');
@@ -238,6 +241,31 @@ function hubPanel() {
     const w = document.createElement('p');
     w.id = 'brWait';
     home.appendChild(w);
+  }
+  // A way back to My BoardRoom on every screen, at the left of the top bar.
+  const hd = document.getElementById('hd');
+  if (hd) {
+    const back = document.createElement('a');
+    back.id = 'brHome';
+    back.className = 'btn sm';
+    back.href = '../#/';
+    back.title = 'Back to My BoardRoom';
+    back.setAttribute('aria-label', 'Back to My BoardRoom. Your seat is kept.');
+    back.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>';
+    hd.insertBefore(back, hd.firstChild);
+    // Wrap the "Cozy Isles" words so phones can hide them mid-game to make room.
+    const brand = hd.querySelector('.brand');
+    const txt = brand && [...brand.childNodes].find((n) => n.nodeType === 3 && n.textContent.trim());
+    if (txt) { const sp = document.createElement('span'); sp.className = 'brname'; sp.textContent = txt.textContent; brand.replaceChild(sp, txt); }
+    const lead = document.createElement('div');
+    lead.style.cssText = 'display:flex;align-items:center;gap:6px;min-width:0';
+    hd.insertBefore(lead, hd.firstChild);
+    lead.appendChild(back);
+    if (brand) lead.appendChild(brand);
+    const game = document.getElementById('scGame');
+    const mark = () => document.body.classList.toggle('br-game', !!game && !game.classList.contains('hide'));
+    if (game) new MutationObserver(mark).observe(game, { attributes: true, attributeFilter: ['class'] });
+    mark();
   }
   document.addEventListener('click', onHubClick);
   new MutationObserver(autoStart).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
@@ -265,7 +293,7 @@ function drawHubPanel() {
       ${host ? `<button type="button" class="btn" data-br="lock">${locked ? 'Reopen table' : 'Close table'}</button>` : ''}
     </div>
     <p class="brnote">${priv ? 'Private: only people with the link or code can join.' : 'Open: shows in Open tables on My BoardRoom.'} ${locked ? 'Closed: nobody new can join.' : 'Anyone with the link can join.'}</p>
-    <a id="brBack" href="../#/">← My BoardRoom</a>`;
+`;
 }
 
 async function onHubClick(e) {
