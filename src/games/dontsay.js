@@ -13,7 +13,10 @@ import { WORDS, WORD_PACKS, looseKey } from './dontsay-words.js';
 import { token, levelById, DECK_LEVELS } from '../data.js';
 import { esc, shuffle } from '../ui.js';
 
-export const defaultSettings = { deck: 'family', seconds: 60, rounds: 4, packs: ['default'] };
+export const defaultSettings = { deck: 'family', seconds: 60, rounds: 2, packs: ['default'] };
+const ROUND_CHOICES = [1, 2, 3, 4];
+// Older tables may still have 6 or 8 saved from when a round was one turn per team.
+const roundsSetting = (room) => Math.min(Math.max(...ROUND_CHOICES), room.settings?.rounds || defaultSettings.rounds);
 
 // Which word packs this table plays with (always at least one).
 export function packsOf(room) {
@@ -79,7 +82,7 @@ function teamColumn(ctx, team) {
 export function lobbyPanel(ctx) {
   const { room, isHost } = ctx;
   const secs = room.settings?.seconds || defaultSettings.seconds;
-  const rounds = room.settings?.rounds || defaultSettings.rounds;
+  const rounds = roundsSetting(room);
   const level = ctx.ui.dsLevel || 'family';
   const mine = Object.values(room.custom || {}).length;
   return `
@@ -94,8 +97,8 @@ export function lobbyPanel(ctx) {
     ${isHost ? `
     <div class="stack" style="gap:8px"><strong>Seconds per turn</strong>
       <div class="row">${[45, 60, 90].map((n) => `<button type="button" class="chip" data-action="ds-seconds" data-n="${n}" aria-pressed="${n === secs}" style="padding:6px 16px">${n}</button>`).join('')}</div></div>
-    <div class="stack" style="gap:8px"><strong>Rounds</strong> <span class="small muted">Each round, both teams take one turn.</span>
-      <div class="row">${[3, 4, 6, 8].map((n) => `<button type="button" class="chip" data-action="ds-rounds" data-n="${n}" aria-pressed="${n === rounds}" style="padding:6px 16px">${n}</button>`).join('')}</div></div>`
+    <div class="stack" style="gap:8px"><strong>Rounds</strong> <span class="small muted">Each round, everyone gives clues once.</span>
+      <div class="row">${ROUND_CHOICES.map((n) => `<button type="button" class="chip" data-action="ds-rounds" data-n="${n}" aria-pressed="${n === rounds}" style="padding:6px 16px">${n}</button>`).join('')}</div></div>`
     : `<p><strong>${rounds} rounds, ${secs} seconds a turn.</strong></p>`}
     <div class="stack" style="gap:8px">
       <strong>Add a family word</strong>
@@ -225,7 +228,7 @@ export async function start(ctx) {
   const { team, giver } = giverFor(r, 0);
   await update(ref(db, `rooms/${code}`), {
     status: 'play', gameAt: Date.now(), teams, deck: buildDeck(room), pos: 0, scores: { A: 0, B: 0 }, history: null, buzz: null,
-    turn: { t: 0, team, giver, phase: 'ready', idx: 0, results: null },
+    turn: { t: 0, round: 1, inRound: 0, team, giver, phase: 'ready', idx: 0, results: null },
   });
 }
 
@@ -269,13 +272,29 @@ async function scoreTurn(ctx) {
   });
 }
 
+// A round = everyone gives clues once. Teams alternate, so a round is
+// 2 x (size of the bigger team) turns; on a smaller team, players take an
+// extra turn (fewest turns first) so both teams get the same number of turns.
+// Games started before rounds worked this way keep one turn per team a round.
+const turnsPerRound = (room) => 2 * Math.max(1, membersOf(room, 'A').length, membersOf(room, 'B').length);
+const roundOf = (turn) => turn?.round ?? Math.floor((turn?.t ?? 0) / 2) + 1;
+function nextSlot(room) {
+  const turn = room.turn;
+  const t = (turn?.t ?? -1) + 1;
+  if (!turn?.round) return t >= (room.settings?.rounds || defaultSettings.rounds) * 2 ? null : { t };
+  const rounds = roundsSetting(room);
+  let round = turn.round;
+  let inRound = (turn.inRound ?? 0) + 1;
+  if (inRound >= turnsPerRound(room)) { round += 1; inRound = 0; }
+  return round > rounds ? null : { t, round, inRound };
+}
+
 async function nextTurn(ctx) {
   const { db, room, code } = ctx;
-  const rounds = room.settings?.rounds || defaultSettings.rounds;
-  const t = (room.turn?.t ?? -1) + 1;
-  if (t >= rounds * 2) { await update(ref(db, `rooms/${code}`), { status: 'over' }); return; }
-  const { team, giver } = giverFor(room, t);
-  await update(ref(db, `rooms/${code}`), { status: 'play', buzz: null, turn: { t, team, giver, phase: 'ready', idx: 0, results: null } });
+  const slot = nextSlot(room);
+  if (!slot) { await update(ref(db, `rooms/${code}`), { status: 'over' }); return; }
+  const { team, giver } = giverFor(room, slot.t);
+  await update(ref(db, `rooms/${code}`), { status: 'play', buzz: null, turn: { ...slot, team, giver, phase: 'ready', idx: 0, results: null } });
 }
 
 /* ---------- Actions ---------- */
@@ -408,10 +427,9 @@ function giverDuties(ctx) {
 function header(ctx, sub) {
   const { room } = ctx;
   const deck = room.settings?.deck || 'family';
-  const rounds = room.settings?.rounds || defaultSettings.rounds;
-  const t = room.turn?.t ?? 0;
+  const rounds = room.turn?.round ? roundsSetting(room) : (room.settings?.rounds || defaultSettings.rounds);
   return `<div class="row" style="justify-content:space-between;margin-bottom:12px">
-    <div><p class="small muted">${esc(room.name)} · Don't Say It</p><p style="font-weight:800">${sub || `Round ${Math.floor(t / 2) + 1} of ${rounds}`}</p></div>
+    <div><p class="small muted">${esc(room.name)} · Don't Say It</p><p style="font-weight:800">${sub || `Round ${Math.min(roundOf(room.turn), rounds)} of ${rounds}`}</p></div>
     <div class="row" style="gap:8px"><span class="badge ${deck}">${levelById(deck).name}</span><span class="badge">Code ${esc(ctx.code)}</span></div>
   </div>`;
 }
@@ -503,9 +521,9 @@ function betweenScreen(ctx) {
   keepTicking(ctx, false);
   const { room } = ctx;
   const h = room.history?.[room.turn.t] || { words: [] };
-  const rounds = room.settings?.rounds || defaultSettings.rounds;
-  const last = room.turn.t + 1 >= rounds * 2;
-  const next = last ? null : giverFor(room, room.turn.t + 1);
+  const slot = nextSlot(room);
+  const last = !slot;
+  const next = last ? null : giverFor(room, slot.t);
   return `${header(ctx)}${scoreStrip(room)}
   <div class="grid-2">
     <main class="card stack pop">
