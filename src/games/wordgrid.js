@@ -23,7 +23,13 @@ export const minPlayers = 1; // practice alone, or play with up to 10
 export const defaultSettings = { size: 4, mins: 3 };
 
 const playersOf = (room) => Object.entries(room.players || {}).sort((a, b) => (a[1].joinedAt || 0) - (b[1].joinedAt || 0));
-const minFor = (size) => (size === 5 ? 4 : 3);
+// Shortest word that counts: the host picks 3 or 4 letters. If they haven't,
+// the 4 x 4 board uses 3 and the 5 x 5 board uses 4.
+const minFor = (room) => {
+  const pick = Number(room.settings?.minLen);
+  if (pick === 3 || pick === 4) return pick;
+  return (room.settings?.size || defaultSettings.size) === 5 ? 4 : 3;
+};
 const COUNT_IN = 3000;
 const GRACE = 2500; // after the clock, wait for the last words to arrive
 
@@ -43,19 +49,23 @@ export function lobbyPanel(ctx) {
   loadDict().catch(() => {});
   const size = room.settings?.size || defaultSettings.size;
   const mins = room.settings?.mins || defaultSettings.mins;
+  const min = minFor(room);
   return `
     <h2>Word Grid</h2>
     <p class="muted">Everyone gets the same grid of letters and the same clock. Find words by chaining tiles that touch, side or corner, using each tile once. Drag across the tiles, tap them one at a time, or just type. A word someone else also found doesn't count, so hunt for the long, odd ones.</p>
     <div class="wg-points" aria-label="Points by word length">
-      <span><b>1</b>3 or 4 letters</span><span><b>2</b>5 letters</span><span><b>3</b>6 letters</span><span><b>5</b>7 letters</span><span><b>11</b>8 or more</span>
+      <span><b>1</b>${min === 3 ? '3 or 4' : '4'} letters</span><span><b>2</b>5 letters</span><span><b>3</b>6 letters</span><span><b>5</b>7 letters</span><span><b>11</b>8 or more</span>
     </div>
     ${isHost ? `
     <div class="stack" style="gap:8px"><strong>Board</strong>
       <div class="row" style="gap:6px">${[[4, '4 × 4 classic'], [5, '5 × 5 big']].map(([n, l]) => `<button type="button" class="chip" data-action="wg-size" data-n="${n}" aria-pressed="${n === size}" style="padding:6px 14px">${l}</button>`).join('')}</div>
-      <p class="small muted">${size === 5 ? 'Words of 4 letters or more.' : 'Words of 3 letters or more.'}</p></div>
+</div>
+    <div class="stack" style="gap:8px"><strong>Shortest word</strong>
+      <div class="row" style="gap:6px">${[3, 4].map((n) => `<button type="button" class="chip" data-action="wg-minlen" data-n="${n}" aria-pressed="${n === min}" style="padding:6px 14px">${n} letters</button>`).join('')}</div>
+      <p class="small muted">Words of ${min} letters or more count.</p></div>
     <div class="stack" style="gap:8px"><strong>Time each round</strong>
       <div class="row" style="gap:6px">${[2, 3, 4].map((n) => `<button type="button" class="chip" data-action="wg-mins" data-n="${n}" aria-pressed="${n === mins}" style="padding:6px 14px">${n} minutes</button>`).join('')}</div></div>`
-    : `<p><strong>${size === 5 ? '5 × 5 big board, words of 4 letters or more' : '4 × 4 board, words of 3 letters or more'}.</strong> ${mins} minutes a round.</p>`}
+    : `<p><strong>${size === 5 ? '5 × 5 big board' : '4 × 4 board'}, words of ${min} letters or more.</strong> ${mins} minutes a round.</p>`}
     <p class="small muted">Words are checked against ENABLE, the free word list that word games use in place of the official Scrabble dictionary.</p>`;
 }
 
@@ -66,7 +76,7 @@ async function newRound(ctx, keepTotals) {
   await loadDict();
   const size = room.settings?.size || defaultSettings.size;
   const mins = room.settings?.mins || defaultSettings.mins;
-  const min = minFor(size);
+  const min = minFor(room);
   const { board, words } = dealBoard(size, min);
   const t = now(db);
   const n = (room.wg?.n || 0) + 1;
@@ -157,6 +167,7 @@ export async function handle(act, el, ctx) {
   switch (act) {
     case 'wg-size': await update(ref(db, `rooms/${code}/settings`), { size: Number(el.dataset.n) }); break;
     case 'wg-mins': await update(ref(db, `rooms/${code}/settings`), { mins: Number(el.dataset.n) }); break;
+    case 'wg-minlen': await update(ref(db, `rooms/${code}/settings`), { minLen: Number(el.dataset.n) }); break;
     case 'wg-next':
       if (ctx.isHost && room.wg?.phase === 'scored') {
         el.disabled = true;
