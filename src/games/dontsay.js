@@ -191,13 +191,30 @@ function buildDeck(room) {
   return deck.slice(0, 600).join(',');
 }
 
+// Each team takes turns in a fixed order (the order people joined). The next
+// giver is whoever on that team has given the fewest turns so far, so nobody
+// is skipped when someone's phone sleeps for a moment: an away player is
+// passed over only while away, and goes next once they're back.
+function turnsGiven(room, team) {
+  const counts = {};
+  const byName = {};
+  Object.entries(room.players || {}).forEach(([u, p]) => { if (p?.name) byName[p.name] = u; });
+  Object.values(room.history || {}).forEach((h) => {
+    if (!h || h.team !== team) return;
+    const u = h.uid || byName[h.giver];
+    if (u) counts[u] = (counts[u] || 0) + 1;
+  });
+  return counts;
+}
 function giverFor(room, t) {
   const team = t % 2 === 0 ? 'A' : 'B';
   const ids = membersOf(room, team);
-  const online = ids.filter((u) => room.players[u]?.online);
+  if (!ids.length) return { team, giver: null };
+  const online = ids.filter((u) => room.players[u]?.online !== false);
   const pool = online.length ? online : ids;
-  if (!pool.length) return { team, giver: null };
-  return { team, giver: pool[Math.floor(t / 2) % pool.length] };
+  const counts = turnsGiven(room, team);
+  const fewest = Math.min(...pool.map((u) => counts[u] || 0));
+  return { team, giver: pool.find((u) => (counts[u] || 0) === fewest) };
 }
 
 export async function start(ctx) {
@@ -248,7 +265,7 @@ async function scoreTurn(ctx) {
   await update(ref(db, `rooms/${code}`), {
     status: 'between', scores, buzz: null,
     pos: (room.pos || 0) + (turn.idx || 0) + 1,
-    [`history/${turn.t}`]: { team: turn.team, giver: p.name || 'Someone', color: p.color || 'white', got, buzzed, words: results },
+    [`history/${turn.t}`]: { team: turn.team, uid: turn.giver, giver: p.name || 'Someone', color: p.color || 'white', got, buzzed, words: results },
   });
 }
 
