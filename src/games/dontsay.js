@@ -320,8 +320,14 @@ export async function handle(act, el, ctx) {
     }
     case 'ds-got': case 'ds-skip': {
       if (turn.phase !== 'live') return;
+      // One press = one card, even if a press is somehow reported twice.
+      const key = `${turn.t}-${turn.idx}`;
+      if (ctx.ui.dsMarkKey === key) return;
+      ctx.ui.dsMarkKey = key;
       const card = deckCard(room, turn.idx);
-      await update(ref(db, `rooms/${code}/turn`), { [`results/${turn.idx}`]: { w: card?.word || '?', id: card?.id || '', r: act === 'ds-got' ? 'got' : 'skip' }, idx: turn.idx + 1 });
+      try {
+        await update(ref(db, `rooms/${code}/turn`), { [`results/${turn.idx}`]: { w: card?.word || '?', id: card?.id || '', r: act === 'ds-got' ? 'got' : 'skip' }, idx: turn.idx + 1 });
+      } catch (e) { ctx.ui.dsMarkKey = ''; ctx.toast('That didn\'t go through. Tap again.'); }
       break;
     }
     case 'ds-buzz': {
@@ -444,8 +450,8 @@ function playScreen(ctx) {
       ${Date.now() < (ctx.ui.dsFlashUntil || 0) ? '<p class="ds-buzz-flash" role="status">Buzzed! New word</p>' : ''}
       ${wordCard(card)}
       <div class="ds-actions">
-        <button class="btn block big" data-action="ds-skip">Skip</button>
-        <button class="btn primary block big" data-action="ds-got">Got it!</button>
+        <button class="btn block big" data-action="ds-skip" data-fast>Skip</button>
+        <button class="btn primary block big" data-action="ds-got" data-fast>Got it!</button>
       </div>
       ${tally}
     </main>`;
@@ -470,7 +476,7 @@ function playScreen(ctx) {
     ${{
       sent: '<button class="btn block big ds-buzz" disabled>Buzzed! Next word coming…</button>',
       cooling: '<button class="btn block big ds-buzz" disabled>New word, watch for it…</button>',
-    }[buzzLocked(ctx, buzzKey)] || '<button class="btn block big ds-buzz" data-action="ds-buzz">Buzz! They said it</button>'}
+    }[buzzLocked(ctx, buzzKey)] || '<button class="btn block big ds-buzz" data-action="ds-buzz" data-fast>Buzz! They said it</button>'}
     ${tally}
     ${ctx.isHost ? '<button class="btn small" data-action="ds-end-turn">End this turn</button>' : ''}
   </main>`;

@@ -848,9 +848,23 @@ app.addEventListener('keydown', (e) => {
   else if (state.room) { const mod = GAME_MODULES[state.room.game]; mod?.onEnter?.(e.target.id, gameCtx()); }
 });
 
+// Buttons marked data-fast (Got it, Skip, Buzz) act the moment they are
+// pressed. Live screens redraw every half second for the timer, and a normal
+// click is lost if the button is redrawn between finger down and finger up.
+app.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0) return;
+  const el = e.target.closest('[data-action][data-fast]');
+  if (!el || el.disabled) return;
+  e.preventDefault();
+  handle(el.dataset.action, el);
+});
+
 app.addEventListener('click', (e) => {
   const el = e.target.closest('[data-action]');
   if (!el) return;
+  // Pointer presses on fast buttons were handled on pointerdown; keyboard
+  // presses (detail 0) still come through here.
+  if (el.dataset.fast !== undefined && e.detail !== 0) { e.preventDefault(); return; }
   const act = el.dataset.action;
   if (el.tagName === 'A' && act === 'choose-new-game') { state.ui.newGame = el.dataset.game || null; state.ui.pickingGame = !el.dataset.game; return; }
   e.preventDefault();
