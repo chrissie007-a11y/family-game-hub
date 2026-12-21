@@ -21,6 +21,9 @@ import './wordgrid.css';
 export const noCardLevel = true;
 export const minPlayers = 1; // practice alone, or play with up to 10
 export const defaultSettings = { size: 4, mins: 3 };
+// Round lengths in minutes (1 and 1.5 show as 60 and 90 seconds).
+const ROUND_MINS = [1, 1.5, 2, 3, 4];
+const minsLabel = (m) => (m < 2 ? `${Math.round(m * 60)} seconds` : `${m} minutes`);
 
 const playersOf = (room) => Object.entries(room.players || {}).sort((a, b) => (a[1].joinedAt || 0) - (b[1].joinedAt || 0));
 // Shortest word that counts: the host picks 3 or 4 letters. If they haven't,
@@ -64,8 +67,8 @@ export function lobbyPanel(ctx) {
       <div class="row" style="gap:6px">${[3, 4].map((n) => `<button type="button" class="chip" data-action="wg-minlen" data-n="${n}" aria-pressed="${n === min}" style="padding:6px 14px">${n} letters</button>`).join('')}</div>
       <p class="small muted">Words of ${min} letters or more count.</p></div>
     <div class="stack" style="gap:8px"><strong>Time each round</strong>
-      <div class="row" style="gap:6px">${[2, 3, 4].map((n) => `<button type="button" class="chip" data-action="wg-mins" data-n="${n}" aria-pressed="${n === mins}" style="padding:6px 14px">${n} minutes</button>`).join('')}</div></div>`
-    : `<p><strong>${size === 5 ? '5 × 5 big board' : '4 × 4 board'}, words of ${min} letters or more.</strong> ${mins} minutes a round.</p>`}
+      <div class="row" style="gap:6px">${ROUND_MINS.map((n) => `<button type="button" class="chip" data-action="wg-mins" data-n="${n}" aria-pressed="${n === mins}" style="padding:6px 14px">${minsLabel(n)}</button>`).join('')}</div></div>`
+    : `<p><strong>${size === 5 ? '5 × 5 big board' : '4 × 4 board'}, words of ${min} letters or more.</strong> ${minsLabel(mins)} a round.</p>`}
     <p class="small muted">Words are checked against ENABLE, the free word list that word games use in place of the official Scrabble dictionary.</p>`;
 }
 
