@@ -324,11 +324,20 @@ export async function handle(act, el, ctx) {
       await update(ref(db, `rooms/${code}/turn`), { [`results/${turn.idx}`]: { w: card?.word || '?', id: card?.id || '', r: act === 'ds-got' ? 'got' : 'skip' }, idx: turn.idx + 1 });
       break;
     }
-    case 'ds-buzz':
+    case 'ds-buzz': {
       if (turn.phase !== 'live') return;
-      await set(ref(db, `rooms/${code}/buzz/${uid}`), turn.idx);
-      ctx.toast('Buzzed!');
+      // One buzz per card from this phone, and a short cool-down so a second
+      // tap that lands after the card has changed doesn't buzz the next word.
+      const key = `${turn.t}-${turn.idx}`;
+      if (buzzLocked(ctx, key)) return;
+      ctx.ui.dsBuzzKey = key;
+      ctx.render();
+      try { await set(ref(db, `rooms/${code}/buzz/${uid}`), turn.idx); } catch (e) {
+        ctx.ui.dsBuzzKey = ''; ctx.render();
+        ctx.toast('That buzz didn\'t go through. Try again.');
+      }
       break;
+    }
     case 'ds-end-turn': await update(ref(db, `rooms/${code}/turn`), { phase: 'done' }); break;
     case 'ds-next': nextTurn(ctx); break;
     case 'ds-again':
@@ -336,6 +345,22 @@ export async function handle(act, el, ctx) {
       break;
     default: break;
   }
+}
+
+const BUZZ_COOLDOWN = 1200; // ms after the new card shows before the same phone can buzz again
+
+// Buzzer phones: remember when each card first appeared here. After you buzz,
+// the button stays off until the next card has been on screen a moment, so a
+// second tap made while waiting can't buzz the next word by accident.
+function seeCard(ctx, key) {
+  if (ctx.ui.dsSeenKey !== key) { ctx.ui.dsSeenKey = key; ctx.ui.dsSeenAt = Date.now(); }
+}
+function buzzLocked(ctx, key) {
+  if (ctx.ui.dsBuzzKey === key) return 'sent';
+  const iBuzzedLast = ctx.ui.dsBuzzKey && ctx.ui.dsBuzzKey !== key && ctx.ui.dsBuzzKey.split('-')[0] === key.split('-')[0]
+    && Number(ctx.ui.dsBuzzKey.split('-')[1]) === Number(key.split('-')[1]) - 1;
+  if (iBuzzedLast && Date.now() - (ctx.ui.dsSeenAt || 0) < BUZZ_COOLDOWN) return 'cooling';
+  return '';
 }
 
 // The giver's phone applies buzzes and ends the turn when time runs out.
@@ -348,6 +373,7 @@ function giverDuties(ctx) {
   const key = `${turn.t}-${turn.idx}`;
   if (buzzAt !== undefined && lastBuzzKey !== key) {
     lastBuzzKey = key;
+    ctx.ui.dsFlashUntil = Date.now() + 1500; // tell the giver why the card changed
     const card = deckCard(room, turn.idx);
     update(ref(db, `rooms/${code}/turn`), { [`results/${turn.idx}`]: { w: card?.word || '?', id: card?.id || '', r: 'buzz' }, idx: turn.idx + 1 }).catch(() => {});
   }
@@ -415,6 +441,7 @@ function playScreen(ctx) {
     return `${header(ctx)}${scoreStrip(room, turn.team)}
     <main class="card stack center" style="max-width:640px;margin:0 auto">
       ${timer}
+      ${Date.now() < (ctx.ui.dsFlashUntil || 0) ? '<p class="ds-buzz-flash" role="status">Buzzed! New word</p>' : ''}
       ${wordCard(card)}
       <div class="ds-actions">
         <button class="btn block big" data-action="ds-skip">Skip</button>
@@ -433,12 +460,17 @@ function playScreen(ctx) {
       ${ctx.isHost ? '<button class="btn small" data-action="ds-end-turn">End this turn</button>' : ''}
     </main>`;
   }
+  const buzzKey = `${turn.t}-${turn.idx}`;
+  seeCard(ctx, buzzKey);
   return `${header(ctx)}${scoreStrip(room, turn.team)}
   <main class="card stack center" style="max-width:640px;margin:0 auto">
     ${timer}
     <p class="muted">${giverName} is giving clues to ${teamName}. Watch for banned words.</p>
     ${wordCard(card)}
-    <button class="btn block big ds-buzz" data-action="ds-buzz">Buzz! They said it</button>
+    ${{
+      sent: '<button class="btn block big ds-buzz" disabled>Buzzed! Next word coming…</button>',
+      cooling: '<button class="btn block big ds-buzz" disabled>New word, watch for it…</button>',
+    }[buzzLocked(ctx, buzzKey)] || '<button class="btn block big ds-buzz" data-action="ds-buzz">Buzz! They said it</button>'}
     ${tally}
     ${ctx.isHost ? '<button class="btn small" data-action="ds-end-turn">End this turn</button>' : ''}
   </main>`;
