@@ -5,8 +5,10 @@
 // Check before publishing: node scripts/check-word-packs.mjs
 import desserts from './desserts.js';
 import christmas from './christmas.js';
+import fairyTales from './fairy-tales.js';
 
 export const PACKS = [
   desserts,
   christmas,
+  fairyTales,
 ];
