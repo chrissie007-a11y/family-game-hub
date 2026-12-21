@@ -10,7 +10,7 @@
 
 import { ref, update, set, get, remove, push, onValue, off } from 'firebase/database';
 import { PROMPTS, ANSWERS } from './fillblank-cards.js';
-import { token, levelById, DECK_LEVELS } from '../data.js';
+import { token, levelById, DECK_LEVELS, COLORS } from '../data.js';
 import { esc, shuffle } from '../ui.js';
 
 export const defaultSettings = { deck: 'family', target: 7 };
@@ -18,8 +18,24 @@ const HAND = 7;
 const WRITE_INS = 3; // write-your-own answers per player per game
 
 const rankOf = (level) => levelById(level).rank;
-const playersOf = (room) => Object.entries(room.players || {}).sort((a, b) => (a[1].joinedAt || 0) - (b[1].joinedAt || 0));
-const nameOf = (room, uid) => room.players?.[uid]?.name || 'Someone';
+
+// Josh Moe: an optional computer player the host can add in the waiting room.
+// He lives only in this game (not in rooms/<code>/players), so he never counts
+// as a real seat elsewhere in the hub. The host's phone plays a random card
+// from his hand each round. He never judges.
+export const JOSH = 'josh-moe';
+const joshOn = (room) => !!room.settings?.josh;
+function josh(room) {
+  const taken = new Set(Object.values(room.players || {}).map((p) => p.color));
+  const color = (COLORS.find((c) => !taken.has(c.id)) || COLORS[0]).id;
+  return { name: 'Josh Moe', color, joinedAt: Number.MAX_SAFE_INTEGER, online: true, bot: true };
+}
+const playerOf = (room, uid) => (uid === JOSH ? (joshOn(room) || room.scores?.[JOSH] !== undefined ? josh(room) : undefined) : room.players?.[uid]);
+const playersOf = (room) => {
+  const list = Object.entries(room.players || {}).sort((a, b) => (a[1].joinedAt || 0) - (b[1].joinedAt || 0));
+  return joshOn(room) ? [...list, [JOSH, josh(room)]] : list;
+};
+const nameOf = (room, uid) => playerOf(room, uid)?.name || 'Someone';
 const newRid = (n) => `${n}-${Date.now().toString(36)}`;
 
 // Put the answer into the prompt's blank (or after it, if there's no blank).
@@ -58,6 +74,13 @@ export function lobbyPanel(ctx) {
     ${isHost ? `<div class="stack" style="gap:8px"><strong>Points to win</strong>
       <div class="row">${[5, 7, 10].map((n) => `<button type="button" class="chip" data-action="fb-target" data-n="${n}" aria-pressed="${n === target}" style="padding:6px 16px">${n}</button>`).join('')}</div></div>`
       : `<p><strong>First to ${target} points wins.</strong></p>`}
+    ${isHost ? `<div class="stack" style="gap:8px"><strong>Extra player</strong>
+      <div class="row" style="gap:8px">${token(josh(room).color, 28)}<span class="grow">Josh Moe plays a card from his hand every round. He never judges.</span></div>
+      <div class="row" role="group" aria-label="Play with Josh Moe">
+        <button type="button" class="chip" data-action="fb-josh" data-on="1" aria-pressed="${joshOn(room)}" style="padding:6px 16px">With Josh</button>
+        <button type="button" class="chip" data-action="fb-josh" data-on="0" aria-pressed="${!joshOn(room)}" style="padding:6px 16px">Without</button>
+      </div></div>`
+      : joshOn(room) ? `<p class="row" style="gap:8px">${token(josh(room).color, 24)} <span><strong>Josh Moe</strong> is playing too.</span></p>` : ''}
     <div class="stack" style="gap:8px">
       <strong>Write your own card</strong>
       <div class="row" style="gap:6px" role="group" aria-label="Kind of card">
@@ -101,7 +124,7 @@ export async function start(ctx) {
   const dealt = {};
   for (const uid of order) { hands[uid] = { cards: answers.splice(0, HAND) }; dealt[uid] = true; }
   const prompt = prompts.shift();
-  const judge = order.includes(room.host) ? room.host : order[0];
+  const judge = order.includes(room.host) ? room.host : order.find((u) => u !== JOSH);
   await set(ref(db, `private/${code}`), { hands, deck: { answers, prompts } });
   await update(ref(db, `rooms/${code}`), {
     status: 'play', scores: Object.fromEntries(order.map((u) => [u, 0])), dealt,
@@ -125,6 +148,9 @@ export function hostTick(ctx) {
   if (late.length) once(`deal-${late.join(',')}`, () => dealLate(ctx, late));
 
   const r = room.round;
+  if (room.status === 'play' && joshOn(room) && r.judge !== JOSH && !room.done?.[JOSH] && room.dealt?.[JOSH]) {
+    once(`josh-${r.rid}`, () => joshPlays(ctx, r.rid));
+  }
   // Wait for everyone still seated, even if their phone dropped for a moment.
   // Only the host can choose to go on without away players (Show cards now).
   const { missing, plays } = playState(room);
@@ -134,6 +160,21 @@ export function hostTick(ctx) {
   if (room.status === 'judge' && room.pick) {
     once(`reveal-${r.rid}`, () => toReveal(ctx));
   }
+}
+
+// Josh takes a few seconds to "think", then plays a random card from his hand.
+async function joshPlays(ctx, rid) {
+  const { db, code } = ctx;
+  await new Promise((res) => setTimeout(res, 2500 + Math.random() * 4000));
+  // Check the round is still the same one (the host may have changed the prompt).
+  const [roomSnap, handSnap] = await Promise.all([get(ref(db, `rooms/${code}`)), get(ref(db, `private/${code}/hands/${JOSH}`))]);
+  const now = roomSnap.val() || {};
+  if (now.status !== 'play' || now.round?.rid !== rid || now.done?.[JOSH]) return;
+  const cards = handSnap.val()?.cards || [];
+  if (!cards.length) return;
+  const card = cards[Math.floor(Math.random() * cards.length)];
+  await set(ref(db, `private/${code}/plays/${JOSH}`), { rid, text: card.text, cardId: card.id });
+  await set(ref(db, `rooms/${code}/done/${JOSH}`), true);
 }
 
 async function dealLate(ctx, uids) {
@@ -188,7 +229,7 @@ async function toReveal(ctx) {
   changes[`private/${code}/deck/answers`] = answers;
   await update(ref(db), changes);
 
-  const p = room.players?.[winner] || {};
+  const p = playerOf(room, winner) || {};
   const scores = { ...(room.scores || {}), [winner]: (room.scores?.[winner] || 0) + 1 };
   await update(ref(db, `rooms/${code}`), {
     status: 'reveal', scores,
@@ -211,7 +252,7 @@ async function nextRound(ctx) {
   const prompt = prompts.shift();
   await set(deckRef, prompts);
   // Next judge: the next player still here, in seat order.
-  const order = playersOf(room).filter(([, pl]) => pl.online).map(([u]) => u);
+  const order = playersOf(room).filter(([u, pl]) => pl.online && u !== JOSH).map(([u]) => u);
   const all = playersOf(room).map(([u]) => u);
   let i = all.indexOf(room.round.judge);
   let judge = order[0];
@@ -241,6 +282,7 @@ export async function handle(act, el, ctx) {
   const { db, room, code, uid } = ctx;
   switch (act) {
     case 'fb-target': await update(ref(db, `rooms/${code}/settings`), { target: Number(el.dataset.n) }); break;
+    case 'fb-josh': await update(ref(db, `rooms/${code}/settings`), { josh: el.dataset.on === '1' }); break;
     case 'fb-kind': ctx.ui.fbKind = el.dataset.kind; ctx.render(); break;
     case 'fb-level': ctx.ui.fbLevel = el.dataset.level; ctx.render(); break;
     case 'fb-add': {
@@ -322,7 +364,7 @@ function promptCard(text, answer, small = false) {
 
 function judgeLine(ctx) {
   const { room, uid } = ctx;
-  const j = room.players?.[room.round.judge];
+  const j = playerOf(room, room.round.judge);
   if (room.round.judge === uid) return '<p class="fb-judge-tag">You\'re the judge this round</p>';
   if (!room.players?.[room.round.judge]) return `<p class="fb-judge-tag">The judge left · ${esc(nameOf(room, room.host))} picks this round</p>`;
   return `<p class="fb-judge-tag">${j ? token(j.color, 22) : ''} ${esc(nameOf(room, room.round.judge))} is the judge</p>`;
@@ -426,7 +468,7 @@ function revealScreen(ctx) {
   const { room } = ctx;
   const r = room.round;
   const w = r.winner || {};
-  const wp = room.players?.[w.uid] || { name: 'Someone', color: 'white' };
+  const wp = playerOf(room, w.uid) || { name: 'Someone', color: 'white' };
   const target = room.settings?.target || defaultSettings.target;
   const over = Object.values(room.scores || {}).some((s) => s >= target);
   return `${header(ctx)}
@@ -436,7 +478,7 @@ function revealScreen(ctx) {
       ${promptCard(r.prompt.text, w.text)}
       <div class="row">${token(wp.color, 40)}<div><p style="font-weight:800;font-size:20px">${esc(wp.name)} wins the round</p></div></div>
       <details><summary class="small" style="cursor:pointer;min-height:44px;display:flex;align-items:center">See who played what</summary>
-        <ul class="fb-authors">${(r.cards || []).map((c) => { const p = room.players?.[r.authors?.[c.id]] || { name: 'Someone', color: 'white' }; return `<li>${token(p.color, 22)}<span><strong>${esc(p.name)}:</strong> ${esc(c.text)}</span></li>`; }).join('')}</ul>
+        <ul class="fb-authors">${(r.cards || []).map((c) => { const p = playerOf(room, r.authors?.[c.id]) || { name: 'Someone', color: 'white' }; return `<li>${token(p.color, 22)}<span><strong>${esc(p.name)}:</strong> ${esc(c.text)}</span></li>`; }).join('')}</ul>
       </details>
     </main>
     <section class="card stack pop">
