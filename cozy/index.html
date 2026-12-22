@@ -337,7 +337,7 @@ function roadLen(s,p){const g=geo(),own=new Set(Object.keys(s.build.e).filter(k=
  const blocked=v=>{const b=s.build.v[v];return b&&b.p!==p};
  const walk=(v,used,start)=>{if(!start&&blocked(v))return 0;let m=0;for(const ei of g.V[v].e){if(own.has(ei)&&!used.has(ei)){used.add(ei);const e=g.E[ei];m=Math.max(m,1+walk(e.a===v?e.b:e.a,used,false));used.delete(ei)}}return m};
  const vs=new Set();own.forEach(ei=>{vs.add(g.E[ei].a);vs.add(g.E[ei].b)});let best=0;vs.forEach(v=>{best=Math.max(best,walk(v,new Set(),true))});return best}
-function updateLongest(s){const lens=s.players.map((_,p)=>roadLen(s,p)),max=Math.max(...lens),cur=s.longest.p;
+function updateLongest(s){const lens=s.players.map((q,p)=>q.gone?0:roadLen(s,p)),max=Math.max(...lens),cur=s.longest.p;
  if(max<5){if(cur>=0)log(s,`${nm(s,cur)} lost Longest road`);s.longest={p:-1,len:0};return}
  if(cur>=0&&lens[cur]===max){s.longest.len=max;return}
  const tops=lens.map((l,i)=>l===max?i:-1).filter(i=>i>=0);
@@ -349,7 +349,7 @@ function grant(s,p,v){const got={};for(const hi of geo().V[v].h){const r=s.board
 function orderPicks(s){const n=s.players.length,tot={};s.queue.filter(q=>q.k==='pick').forEach(q=>tot[q.p]=(tot[q.p]||0)+q.n);
  const rest=s.queue.filter(q=>q.k!=='pick'),ord=Object.keys(tot).map(Number).sort((a,b)=>(((a-s.cur)*s.dir)%n+n)%n-(((b-s.cur)*s.dir)%n+n)%n);
  s.queue=[...rest,...ord.map(p=>({id:uid(),p,k:'pick',n:tot[p]}))]}
-function produce(s,t){const g=geo();s.roll.hx=[];s.board.hexes.forEach((h,hi)=>{if(h.num!==t||hi===s.robber)return;if(g.H[hi].some(v=>s.build.v[v]))s.roll.hx.push(hi);for(const v of g.H[hi]){const b=s.build.v[v];if(!b)continue;const n=b.city?2:1;if(RES.includes(h.res))s.players[b.p].res[h.res]+=n;else if(h.res==='wild')queuePick(s,b.p,n)}});orderPicks(s)}
+function produce(s,t){const g=geo();s.roll.hx=[];s.board.hexes.forEach((h,hi)=>{if(h.num!==t||hi===s.robber)return;if(g.H[hi].some(v=>s.build.v[v]))s.roll.hx.push(hi);for(const v of g.H[hi]){const b=s.build.v[v];if(!b||s.players[b.p].gone)continue;const n=b.city?2:1;if(RES.includes(h.res))s.players[b.p].res[h.res]+=n;else if(h.res==='wild')queuePick(s,b.p,n)}});orderPicks(s)}
 function r7left(s,p){const v=s.players[p].r7;return v==null?(s.opts.r5n||2):v}
 function resolveRoll(s){const{a,b}=s.roll,t=a+b;log(s,`${nm(s,s.cur)} rolled ${t}${a===b?' (doubles!)':''}`);
  if(t===7){s.players.forEach((pl,i)=>{const c=total(pl);if(c>7)s.queue.push({id:uid(),p:i,k:'disc',n:Math.floor(c/2)})});s.robberReturn='main';s.after='robber';s.phase=s.queue.length?'queue':'robber'}
@@ -366,7 +366,27 @@ function okSettle(s,p,v,setup){return vEmpty(s,v)&&(setup||geo().V[v].e.some(ei=
 function okRoad(s,p,ei,from){if(s.build.e[ei]!=null)return false;const e=geo().E[ei];if(from!=null)return e.a===from||e.b===from;
  return[e.a,e.b].some(v=>{const b=s.build.v[v];if(b)return b.p===p;return geo().V[v].e.some(x=>x!==ei&&s.build.e[x]===p)})}
 function rate(s,p,r){let best=4;const g=geo();for(const h of s.board.harbors){const e=g.E[h.e];if([e.a,e.b].some(v=>s.build.v[v]&&s.build.v[v].p===p)){if(h.t==='3')best=Math.min(best,3);else if(h.t===r)best=2}}return best}
-function nextIdx(s){const n=s.players.length;return(s.cur+s.dir+n)%n}
+function nextIdx(s){const n=s.players.length;let i=s.cur;for(let k=0;k<n;k++){i=(i+s.dir+n)%n;if(!s.players[i].gone)break}return i}
+function advTurn(s){const n=s.players.length;s.turnNo++;s.rolled=false;s.devPlayed=false;s.freeRoads=0;s.offer=null;s.pendingShuffle=false;
+  s.turnInRound++;if(s.turnInRound>=n){s.turnInRound=0;if(s.opts.r4)s.roundsLeft--}
+  if(s.opts.r4&&s.cur===0&&s.roundsLeft<=0){s.dir*=-1;s.interval=Math.max(1,s.interval-1);s.roundsLeft=s.interval;s.flip={id:uid(),dir:s.dir,n:s.interval};log(s,`Switcheroo! Play now goes ${s.dir>0?'clockwise':'counter-clockwise'}`)}
+  s.cur=(s.cur+s.dir+n)%n;s.phase='roll'}
+/* Someone left for good: their pieces stay on the island, their cards go back, and every step that would wait for them is skipped. */
+function markGone(s,ids){let any=false;s.players.forEach((p,i)=>{if(p.gone||!ids.includes(p.id))return;any=true;p.gone=1;p.owner='';RES.forEach(r=>p.res[r]=0);log(s,`${p.name} left the game`);if(s.army.p===i)s.army={p:-1}});if(!any)return false;
+ if(s.army.p<0){const k=s.players.map(p=>p.gone?0:p.knights),mx=Math.max(...k),t=k.filter(x=>x===mx);if(mx>=3&&t.length===1){s.army={p:k.indexOf(mx)};log(s,`${nm(s,s.army.p)} has the Largest army`)}}
+ updateLongest(s);return true}
+function settleGone(s){if(!s.players||s.phase==='over'||s.phase==='lobby'||!s.players.some(p=>p.gone))return;
+ const gone=i=>!!s.players[i].gone,act=s.players.map((p,i)=>i).filter(i=>!gone(i));
+ if(act.length<2){if(s.phase==='order'||s.phase==='setup'||(s.phase==='queue'&&s.after==='setup')||!act.length){for(const k of Object.keys(s))if(!['hostId','opts','rev'].includes(k))delete s[k];s.phase='lobby';return}
+  s.phase='over';s.winner=act[0];s.offer=null;log(s,`Everyone else left, so ${nm(s,act[0])} wins!`);return}
+ if(s.offer&&gone(s.offer.from))s.offer=null;
+ if(s.phase==='order'){s.order.cont=s.order.cont.filter(i=>!gone(i));if(!s.order.cont.length){s.order.cont=act;s.order.round++}return}
+ if(s.queue.length){s.queue=s.queue.filter(q=>!gone(q.p));if(s.phase==='queue'&&!s.queue.length)go(s,s.after)}
+ if(s.phase==='queue')return;
+ if(s.phase==='steal'){s.victims=(s.victims||[]).filter(v=>!gone(v));if(!s.victims.length){s.victims=null;go(s,s.robberReturn)}}
+ if(s.phase==='setup'){if(!gone(s.cur))return;while(s.setup.step<s.setup.seq.length&&gone(s.setup.seq[s.setup.step]))s.setup.step++;
+  if(s.setup.step<s.setup.seq.length){s.cur=s.setup.seq[s.setup.step];s.setup.need='settle';return}s.phase='roll';s.cur=0}
+ for(let k=0;k<50&&gone(s.cur);k++)advTurn(s)}
 
 /* ---------- storage ---------- */
 const NOPERM="You can watch but not play yet. Join this table in My BoardRoom first, then come back to the island.";
@@ -376,11 +396,22 @@ function hist(prev,s,why){if(!prev||!prev.players||!s.players||prev.players.leng
  if(!why&&s.roll&&(!prev.roll||s.roll.id!==prev.roll.id)&&s.roll.a+s.roll.b!==7)why=`Roll of ${s.roll.a+s.roll.b}`;
  s.players.forEach((p,i)=>{const d={};let any=false;RES.forEach(r=>{const x=p.res[r]-prev.players[i].res[r];if(x){d[r]=x;any=true}});if(!any)return;
   p.h=p.h||[];p.h.unshift({w:(s._hw&&s._hw[i])||why||'Other',d,t:s.turnNo||0});if(p.h.length>30)p.h.length=30});delete s._hw}
-function mut(f,undo){if(!S)return;const prev=S,s=structuredClone(S);s.undo=null;const why=CTX;CTX=null;if(f(s)===false)return;hist(prev,s,why);
+function mut(f,undo){if(!S)return;const prev=S,s=structuredClone(S);s.undo=null;const why=CTX;CTX=null;if(f(s)===false)return;settleGone(s);hist(prev,s,why);
  if(undo){const p={...prev};delete p.undo;s.undo={p:undo.p,kind:undo.kind,at:undo.at,data:JSON.stringify(p)}}ui.local=true;save(s)}
 function doUndo(){const u=S&&S.undo;if(!u||!mine(u.p))return;const p=JSON.parse(u.data);p.undo=null;p.log=p.log||[];p.log.unshift(`${p.players[u.p].name} took back a ${u.kind==='road'?'road':u.kind==='city'?'town':'house'}`);if(p.log.length>30)p.log.length=30;ui.local=true;save(p)}
 async function saveSeat(se){const old=seats;se=JSON.parse(JSON.stringify(se));seats={...seats,[se.id]:se};onState();if(db){try{await db.doc(SEATS+'/'+se.id).set(se);if(room)room.emit('pseat',{at:Date.now()}).catch(()=>{})}catch(e){seats=old;onState();alertBox(NOPERM)}}}
 function alertBox(t){ui.alertT=t;openModal('alert')}
+/* Safety net: a player whose seat is gone mid-game has left, even if their goodbye was overwritten by someone else's move. */
+const lostSeats=()=>S&&S.players&&S.phase!=='over'&&S.phase!=='lobby'&&seats[mySid()]&&!ui.leaving&&myRank()>=0?S.players.filter(p=>!p.gone&&!seats[p.id]).map(p=>p.id):[];
+function checkLost(){if(ui.lostT||!lostSeats().length)return;ui.lostT=setTimeout(()=>{ui.lostT=0;const l=lostSeats();if(l.length)mut(s=>markGone(s,l))},3000+myRank()*1500)}
+async function leaveGame(){if(ui.leaving)return;ui.leaving=true;const B=window.__cozyBridge,wait=p=>Promise.race([p,new Promise(r=>setTimeout(r,6000))]);
+ if(B)B.leaving=true;renderModal();const mySeats=seatList().filter(x=>x.owner===me).map(x=>x.id);
+ const others=[...new Set([...(S&&S.players||[]).filter(p=>!p.gone).map(p=>p.owner),...seatList().map(x=>x.owner)])].filter(o=>o&&o!==me),next=B&&B.nextHost?B.nextHost(others):others[0]||null;
+ if(S){const s=structuredClone(S);let ch=false;if(s.hostId===me&&next){s.hostId=next;ch=true}
+  if(s.players&&s.phase!=='over'&&s.phase!=='lobby'){const ids=s.players.filter(p=>p.owner===me).map(p=>p.id);if(ids.length&&markGone(s,ids)){s.undo=null;settleGone(s);ch=true}}
+  if(ch)await wait(save(s))}
+ for(const id of mySeats)await wait(delSeat(id));
+ if(B&&B.leave)await wait(B.leave(next));location.href='../#/'}
 async function delSeat(id){const n={...seats};delete n[id];seats=n;onState();if(db){try{await db.doc(SEATS+'/'+id).delete()}catch(e){}}}
 const seatList=()=>Object.values(seats).sort((a,b)=>(a.at||0)-(b.at||0));
 const mySid=()=>me;
@@ -393,7 +424,9 @@ function checkOrder(){const s=S;if(!s||s.phase!=='order'||!s.order||!s.players||
  setTimeout(()=>{if(!S||S.phase!=='order'||S.order.gid+':'+S.order.round!==key)return;mut(s=>{const tot=rolls.map(x=>({i:x.i,t:x.r.a+x.r.b})),max=Math.max(...tot.map(x=>x.t)),top=tot.filter(x=>x.t===max).map(x=>x.i);
   if(top.length>1){log(s,`Tie at ${max}! ${top.map(i=>nm(s,i)).join(' and ')} roll again`);s.order={gid:s.order.gid,round:s.order.round+1,cont:top};return}
   const w=top[0];log(s,`${nm(s,w)} rolled ${max}, the highest, and goes first!`);s.players=[...s.players.slice(w),...s.players.slice(0,w)];s.phase='setup';s.order=null})},2600)}
-function applyQ(){const s=S;if(!s||s.phase!=='queue'||!s.players||!mine(s.cur))return;const got=s.queue.filter(q=>qAns(q));if(!got.length)return;
+/* The phone whose turn it is applies everyone's picks; if that player left, the others step in, one after another. */
+function myRank(){return S.players.filter(p=>!p.gone).findIndex(p=>p.owner===me)}
+function applyQ(late){const s=S;if(!s||s.phase!=='queue'||!s.players)return;if(!mine(s.cur)){if(!s.players[s.cur].gone||myRank()<0)return;if(late!==true){setTimeout(()=>applyQ(true),200+myRank()*1500);return}}const got=s.queue.filter(q=>qAns(q));if(!got.length)return;
  const ans=Object.fromEntries(got.map(q=>[qk(q),qAns(q).sel]));
  mut(s=>{if(s.phase!=='queue')return false;let any=false;s.queue=s.queue.filter(q=>{const a=ans[qk(q)];if(!a||!applyOne(s,q,a))return true;any=true;return false});if(!any)return false;if(!s.queue.length)go(s,s.after)})}
 function startGame(){const list=seatList().slice(0,6);if(list.length<2)return;
@@ -430,10 +463,7 @@ const A={
  offer(give,get){mut(s=>{s.offer={id:uid(),from:s.cur,give,get};log(s,`${nm(s,s.cur)} offered ${resList(give)} for ${resList(get)}`)})},
  accept(j,t){mut(s=>{const o0=s.offer;if(!o0)return false;const o=t?{from:o0.from,give:t.get,get:t.give}:o0;const a=s.players[o.from],b=s.players[j];if(!has(a,o.give)||!has(b,o.get))return false;
   s._hw={[o.from]:`Trade with ${nm(s,j)}`,[j]:`Trade with ${nm(s,o.from)}`};for(const r in o.give){a.res[r]-=o.give[r];b.res[r]+=o.give[r]}for(const r in o.get){b.res[r]-=o.get[r];a.res[r]+=o.get[r]}log(s,`${nm(s,o.from)} traded with ${nm(s,j)}`);s.offer=null})},
- endTurn(){mut(s=>{const n=s.players.length;s.turnNo++;s.rolled=false;s.devPlayed=false;s.freeRoads=0;s.offer=null;s.pendingShuffle=false;
-  s.turnInRound++;if(s.turnInRound>=n){s.turnInRound=0;if(s.opts.r4)s.roundsLeft--}
-  if(s.opts.r4&&s.cur===0&&s.roundsLeft<=0){s.dir*=-1;s.interval=Math.max(1,s.interval-1);s.roundsLeft=s.interval;s.flip={id:uid(),dir:s.dir,n:s.interval};log(s,`Switcheroo! Play now goes ${s.dir>0?'clockwise':'counter-clockwise'}`)}
-  s.cur=(s.cur+s.dir+n)%n;s.phase='roll'})}
+ endTurn(){mut(advTurn)}
 };
 
 /* ---------- UI derived ---------- */
@@ -642,8 +672,8 @@ function dirLine(){const s=S;if(s.phase==='order')return'Everyone rolls at once.
  const nx=esc(nm(s,nextIdx(s)));if(!s.opts.r4)return`Next: ${nx}`;
  return`${s.dir>0?'↻ Clockwise':'↺ Counter-clockwise'} · ${s.roundsLeft<=0?'reverses after '+esc(nm(s,0))+'\'s turn':'switches in '+s.roundsLeft+' round'+(s.roundsLeft===1?'':'s')} · Next: ${nx}`}
 function renderGame(){const s=S;
- const vps=s.players.map((_,i)=>vp(s,i,s.phase==='over')),mx=Math.max(...vps);
- $('#plist').innerHTML=s.players.map((p,i)=>`<div class="pc${i===s.cur?' on':''}" title="${esc(p.name)}: ${vps[i]} points${vps[i]===mx&&mx>0?' (most points)':''}, ${total(p)} cards, ${p.dev.length} dev cards, ${p.knights} knights"><span class="bw">${badge(p.color,22)}${vps[i]===mx&&mx>0?CROWN:''}</span><span class="nm">${esc(p.name)}</span><span class="st">${s.longest.p===i?'<span class="tag" title="Longest road">LR</span>':''}${s.army.p===i?'<span class="tag" title="Largest army">LA</span>':''}<span title="Cards in hand">${total(p)}c</span>${p.dev.length?`<span title="Dev cards">${p.dev.length}d</span>`:''}${p.knights?`<span title="Knights">${p.knights}k</span>`:''}</span><span class="pt" title="Points">${vps[i]}</span></div>`).join('');
+ const vps=s.players.map((_,i)=>vp(s,i,s.phase==='over')),mx=Math.max(...vps.filter((_,i)=>!s.players[i].gone));
+ $('#plist').innerHTML=s.players.map((p,i)=>`<div class="pc${i===s.cur?' on':''}"${p.gone?' style="opacity:.5"':''} title="${esc(p.name)}: ${vps[i]} points${vps[i]===mx&&mx>0&&!p.gone?' (most points)':''}, ${total(p)} cards, ${p.dev.length} dev cards, ${p.knights} knights"><span class="bw">${badge(p.color,22)}${vps[i]===mx&&mx>0&&!p.gone?CROWN:''}</span><span class="nm">${esc(p.name)}</span><span class="st">${p.gone?'<span class="tag">Left</span>':''}${s.longest.p===i?'<span class="tag" title="Longest road">LR</span>':''}${s.army.p===i?'<span class="tag" title="Largest army">LA</span>':''}${p.gone?'':`<span title="Cards in hand">${total(p)}c</span>`}${p.dev.length?`<span title="Dev cards">${p.dev.length}d</span>`:''}${p.knights?`<span title="Knights">${p.knights}k</span>`:''}</span><span class="pt" title="Points">${vps[i]}</span></div>`).join('');
  $('#status').innerHTML=`${s.roll?`<div style="flex:none"><span class="md">${s.roll.a}</span><span class="md">${s.roll.b}</span></div>`:''}<div><b>${statusLine()}</b><small>${dirLine()}</small></div>`;
  renderOffer();renderBoard();renderActions();renderHand();
  if(s.phase==='over'&&lastWin!==s.winner+':'+s.rev){lastWin=s.winner+':'+s.rev;openModal('win');sfx('win')}}
@@ -659,7 +689,7 @@ function renderOffer(){const s=S,o=s.offer,el=$('#offerBar');if(!o||s.phase!=='m
 function undoBtn(){const U=S.undo;return U&&mine(U.p)?`<div class="row" style="justify-content:center"><button class="btn sm" data-a="undo">Undo ${U.kind==='road'?'road':U.kind==='city'?'town':'house'}</button><small style="color:var(--mute)">or tap it on the board</small></div>`:''}
 function renderActions(){const s=S,el=$('#actions');
  if(s.phase==='order'){const o=s.order;el.innerHTML=`<div class="panel"><p class="hint" style="margin-top:0">${o.round>1?'Tie-breaker! ':''}Highest roll goes first</p>${o.cont.map(i=>{const p=s.players[i],r=ordRoll(seats[p.id]);return`<div class="dc" style="align-items:center">${badge(p.color,26)}<div><b>${esc(p.name)}</b></div>${r?`<span><span class="md">${r.a}</span><span class="md">${r.b}</span> <b style="font:700 18px Fredoka">${r.a+r.b}</b></span>`:mine(i)?`<button class="btn sm pri" data-a="ordRoll" data-x="${esc(p.id)}">Roll</button>`:'<small style="color:var(--mute)">waiting…</small>'}</div>`}).join('')}</div>`;return}
- if(s.phase==='over'){el.innerHTML=s.hostId===me?'<button class="btn pri" data-a="toLobby">Play again</button>':'';return}
+ if(s.phase==='over'){el.innerHTML=`<div class="row" style="justify-content:center">${s.hostId===me?'<button class="btn pri" data-a="toLobby">Play again</button>':''}<button class="btn" data-a="leaveAsk">Leave</button></div>`;return}
  if(!canAct()){el.innerHTML=undoBtn()+(s.players.some(p=>p.owner===me)?`<p class="wait">${s.phase==='queue'?qWait():'Waiting for '+esc(nm(s,actor()))}…</p>`:'<p class="wait">You are watching this game.</p>');return}
  const p=s.cur,pl=s.players[p];let h='';
  switch(s.phase){
@@ -702,7 +732,10 @@ function renderModal(){const s=S,k=ui.modal,el=$('#sheet');let h='';
   h=`<h2>How to play</h2><ul><li>On your turn, roll the dice. Every tile showing that number gives its resource to the houses (1) and towns (2) touching it.</li><li>Placed a road, house or town in the wrong spot? Tap it again (or the Undo button) to take it back, any time before your next move.</li><li>Every game gets a new island: tiles and number tokens are placed at random. Numbers: one each of 2, 3, 11 and 12; two each of 4, 9 and 10; three each of 5, 6 and 8.</li><li>Spend resources to build roads, houses and towns, or buy dev cards. Houses must be 2 spots apart and touch your road.</li><li>Trade with the bank at 4:1, at harbors (3:1 or 2:1), or offer trades to other players. They can accept, decline or send a counter-offer.</li><li>Roll a 7 and the ${RBN()} moves (with Raccoon dodge on, you can spend a reroll instead): anyone holding more than 7 cards discards half, then the roller blocks a tile and steals a card.</li><li>Tap My cards to see everything that came in and went out of your own hand.</li><li>In the player list: c is cards in hand, d is dev cards, k is knights, LR is Longest road, LA is Largest army, and the box on the right is points.</li><li>Longest road (5+) and Largest army (3+ knights) are worth 2 points each. First to ${o.vp} points on their turn wins.</li></ul><h2 style="margin-top:14px">House rules${S&&S.phase!=='lobby'?' in play':''}</h2>${HOUSE.map(h2=>`<div class="dc"><div><b>${h2.t} · ${isOn(o,h2.k)?(h2.k==='r5'?'On, '+(o.r5n||2)+' rerolls each':'On'):'Off'}</b><small>${h2.d}</small></div></div>`).join('')}`}
  else if(k==='log')h=`<h2>Game log</h2>${(s.log||[]).map(l=>`<div class="lg">${esc(l)}</div>`).join('')}`;
  else if(k==='menu')h=`<h2>Host menu</h2><h3 style="margin:0 0 8px">Look</h3>${skinPicker(true)}<h3 style="margin:16px 0 4px">End game</h3><p>Send everyone back to the lobby. This ends the current game, but players keep their seats.</p><button class="btn pri" data-a="toLobby">End game and return to lobby</button>`;
- else if(k==='win'){const w=s.winner;h=`<div style="text-align:center"><svg width="90" height="90" viewBox="-13 -13 26 26">${gicon('wild')}</svg><h2>${esc(nm(s,w))} wins!</h2></div>${s.players.map((p,i)=>({p,i,v:vp(s,i,true)})).sort((a,b)=>b.v-a.v).map(x=>`<div class="dc">${badge(x.p.color,30)}<div><b>${esc(x.p.name)}</b></div><b>${x.v} pts</b></div>`).join('')}${s.hostId===me?'<button class="btn pri" data-a="toLobby" style="margin-top:12px">Play again</button>':''}`}
+ else if(k==='win'){const w=s.winner;h=`<div style="text-align:center"><svg width="90" height="90" viewBox="-13 -13 26 26">${gicon('wild')}</svg><h2>${esc(nm(s,w))} wins!</h2></div>${s.players.map((p,i)=>({p,i,v:vp(s,i,true)})).sort((a,b)=>b.v-a.v).map(x=>`<div class="dc">${badge(x.p.color,30)}<div><b>${esc(x.p.name)}</b></div><b>${x.v} pts</b></div>`).join('')}${s.hostId===me?'<button class="btn pri" data-a="toLobby" style="margin-top:12px">Play again</button>':`<p>Waiting for the host to start another game.</p>`} <button class="btn" data-a="leaveAsk" style="margin-top:12px">Leave</button>`}
+ else if(k==='leave'){const live=s&&s.players&&!['over','lobby'].includes(s.phase)&&s.players.some(p=>p.owner===me),left=live?new Set(s.players.filter(p=>!p.gone&&p.owner!==me).map(p=>p.id)).size:0;
+  h=ui.leaving?'<h2>Leaving…</h2>':live?`<h2>Leave the game?</h2><p><b>Step away</b> keeps your seat. The game waits when it is your turn, and you can come back any time.</p><button class="btn pri" data-a="stepAway">Step away, keep my seat</button><p style="margin-top:16px"><b>Leave for good</b> gives up your seat. ${left>1?'The others play on without you, and your pieces stay on the island.':['order','setup'].includes(s.phase)?'The game goes back to the lobby.':'Only one player would be left, so the game ends.'} You can\'t undo this.</p><button class="btn" data-a="leaveGo">Leave for good</button>`
+  :`<h2>Leave the table?</h2><p>You will go back to My BoardRoom.</p><button class="btn pri" data-a="leaveGo">Leave</button>`}
  else if(k==='counter'){const i=ui.tseat,row=(side)=>`<div class="picker" style="margin:6px 0 12px">${RES.map(r=>`<div class="pk">${isvg(r)}${RN[r]}<span class="q"><button data-a="tq" data-x="${side}:${r}:-1">−</button><b>${ui.tg[side][r]||0}</b><button data-a="tq" data-x="${side}:${r}:1">+</button></span></div>`).join('')}</div>`;
   const gs=RES.reduce((a,r)=>a+(ui.tg.give[r]||0),0),ws=RES.reduce((a,r)=>a+(ui.tg.get[r]||0),0);
   h=`<h2>Counter-offer</h2><p style="margin-top:0">to ${esc(nm(s,s.offer.from))}${s.players.filter(x=>x.owner===me).length>1?', as '+esc(nm(s,i)):''}</p><b>You give</b>${row('give')}<b>You want</b>${row('get')}<button class="btn pri" data-a="sendCounter" ${gs&&ws?'':'disabled'}>Send counter-offer</button>`}
@@ -896,7 +929,7 @@ function gainFx(){const local=ui.local;ui.local=false;if(!S||!S.players||S.phase
   if(d.length){const delay=ui.rollAnim&&Date.now()<ui.rollAnim?ui.rollAnim-Date.now():0;setTimeout(()=>{const el=$('#gain');el.innerHTML=d.map(([r,n])=>`<span class="gn${n<0?' neg':''}">${isvg(r)}${n>0?'+':'−'}${Math.abs(n)}</span>`).join('');el.querySelectorAll('.gn').forEach(x=>x.addEventListener('animationend',()=>x.remove()));sfx(d.some(([,n])=>n>0)?'gain':'lose')},delay)}}
  prevRes=cur;prevSeat=i}
 function onState(){if(S&&S.roll&&S.roll.id!==lastRoll){if(!first){showRoll(S.roll);const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;ui.rollAnim=Date.now()+(reduce?200:rollMs());ui.glowStart=ui.rollAnim;ui.glowEnd=ui.rollAnim+4500;setTimeout(()=>S&&S.board&&renderBoard(),ui.rollAnim-Date.now()+20);setTimeout(()=>S&&S.board&&renderBoard(),ui.glowEnd-Date.now()+20)}lastRoll=S.roll.id}
- gainFx();if(ready)checkReacts();turnAlert();if(ready){checkOrder();setTimeout(applyQ,0)}
+ gainFx();if(ready)checkReacts();turnAlert();if(ready){checkOrder();setTimeout(applyQ,0);checkLost()}
  if(S&&S.flip&&S.flip.id!==lastFlip){if(!first)toast(`Switcheroo! Now ${S.flip.dir>0?'clockwise':'counter-clockwise'} for ${S.flip.n} round${S.flip.n>1?'s':''}`);lastFlip=S.flip.id}
  if(S&&S.phase==='over'&&first)lastWin=S.winner+':'+S.rev;
  if(ready)first=false;
@@ -954,6 +987,7 @@ const H={
  acceptC(x){const j=+x,r=seats[S.players[j].id]&&seats[S.players[j].id].resp;if(!r||!S.offer||r.id!==S.offer.id)return;A.accept(j,cleanT(r))},
  tclose(){$('#tower').classList.add('hide')}
 };
+H.leaveAsk=()=>openModal('leave');H.stepAway=()=>{location.href='../#/'};H.leaveGo=()=>{leaveGame()};
 H.toLobby=()=>{closeModal();save({phase:'lobby',hostId:S.hostId,opts:S.opts,rev:S.rev})};
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b||b.disabled)return;const f=H[b.dataset.a];if(f)f(b.dataset.x,b)});
 document.addEventListener('input',e=>{if(e.target.id==='nm')ui.name=e.target.value});

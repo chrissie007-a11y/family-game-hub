@@ -144,7 +144,7 @@ function onIsland(data) {
 let lastStatus = '';
 let lastListing = '';
 function syncHub() {
-  if (!isHubHost()) return;
+  if (!isHubHost() || window.__cozyBridge?.leaving) return;
   const phase = island?.phase;
   const status = !island || phase === 'lobby' ? 'lobby' : phase === 'over' ? 'over' : 'play';
   if (status !== lastStatus && status !== hubRoom.status) update(ref(db, `rooms/${code}`), { status }).catch(() => {});
@@ -192,6 +192,7 @@ let seatedOnce = false;
 let joinTries = 0;
 let lastJoin = 0;
 function autoStart() {
+  if (window.__cozyBridge?.leaving) return;
   const home = document.getElementById('scHome');
   const hostBtn = home && !home.classList.contains('hide') && home.querySelector('[data-a="host"]');
   if (hostBtn && !hosted && isHubHost()) { hosted = true; hostBtn.click(); }
@@ -219,10 +220,10 @@ body.br #scHome [data-a="host"], body.br #offNote { display: none }
 #brHub .brseg { display: inline-flex; border: 3px solid var(--line); border-radius: 999px; overflow: hidden }
 #brHub .brseg button { min-height: 38px; padding: 0 14px; border: 0; background: var(--card); font: 700 14px Nunito, system-ui; color: #22324a }
 #brHub .brseg button[aria-pressed="true"] { background: var(--acc2) }
-#brHome { flex: none; color: #22324a; text-decoration: none; width: 36px; min-height: 34px; padding: 0 !important; margin-right: 2px }
+#brHome { flex: none; color: #22324a; display: inline-flex; align-items: center; gap: 2px; min-height: 34px; padding: 0 10px 0 5px !important; margin-right: 2px }
 #brHome svg { width: 18px; height: 18px }
 #hd .brand { min-width: 0 }
-@media (max-width: 440px) { body.br.br-game .brand .brname { display: none } }
+@media (max-width: 440px) { body.br .brand svg { display: none } body.br .brand { font-size: 18px } body.br.br-game .brand { display: none } }
 `;
 function hubPanel() {
   document.body.classList.add('br');
@@ -242,16 +243,16 @@ function hubPanel() {
     w.id = 'brWait';
     home.appendChild(w);
   }
-  // A way back to My BoardRoom on every screen, at the left of the top bar.
+  // Leave, on every screen, at the left of the top bar. The game's own sheet
+  // (data-a="leaveAsk") offers stepping away or leaving for good.
   const hd = document.getElementById('hd');
   if (hd) {
-    const back = document.createElement('a');
+    const back = document.createElement('button');
+    back.type = 'button';
     back.id = 'brHome';
     back.className = 'btn sm';
-    back.href = '../#/';
-    back.title = 'Back to My BoardRoom';
-    back.setAttribute('aria-label', 'Back to My BoardRoom. Your seat is kept.');
-    back.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>';
+    back.dataset.a = 'leaveAsk';
+    back.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Leave';
     hd.insertBefore(back, hd.firstChild);
     // Wrap the "Cozy Isles" words so phones can hide them mid-game to make room.
     const brand = hd.querySelector('.brand');
@@ -320,6 +321,34 @@ function flash(t) {
   if (n) { const old = n.textContent; n.textContent = t; setTimeout(() => { n.textContent = old; }, 1600); }
 }
 
+// Who takes over as host: someone still online if possible.
+function nextHost(ids) {
+  const at = hubRoom?.players || {};
+  const all = [...new Set([...ids, ...Object.keys(at)])].filter((id) => id !== me && at[id]);
+  return all.find((id) => at[id].online) || all[0] || null;
+}
+// Leave the table for good. The game has already given up the island seat.
+async function leave(next) {
+  if (!me || !hubRoom) return;
+  const online = ref(db, `rooms/${code}/players/${me}/online`);
+  try {
+    await onDisconnect(online).cancel();
+    if (isHubHost()) {
+      if (!next) {
+        // Nobody else is at the table: clear it away.
+        await onDisconnect(ref(db, `lobbies/${code}/online`)).cancel();
+        await remove(ref(db, `lobbies/${code}`));
+        await remove(ref(db, `cozy/${code}`));
+        await remove(ref(db, `rooms/${code}`));
+        return;
+      }
+      if (hubRoom.players[next]?.online) await onDisconnect(ref(db, `lobbies/${code}/online`)).cancel();
+      await set(ref(db, `rooms/${code}/host`), next);
+    }
+    await remove(ref(db, `rooms/${code}/players/${me}`));
+  } catch (e) { console.warn('Leaving the table', e); }
+}
+
 let resolveReady;
 const ready = new Promise((r) => { resolveReady = r; });
 async function boot() {
@@ -348,5 +377,5 @@ async function boot() {
 boot().catch((e) => { console.error('Cozy Isles could not connect', e); resolveReady(null); });
 
 // The stub in cozy/index.html waits on this.
-window.__cozyBridge = { use: async (name) => (await ready)?.[name] ?? null, code };
+window.__cozyBridge = { use: async (name) => (await ready)?.[name] ?? null, code, nextHost, leave };
 if (window.__cozyBridgeWaiting) window.__cozyBridgeWaiting(window.__cozyBridge);
