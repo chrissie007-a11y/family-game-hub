@@ -7,10 +7,12 @@ import desserts from './desserts.js';
 import christmas from './christmas.js';
 import fairyTales from './fairy-tales.js';
 import oceanLife from './ocean-life.js';
+import winter from './winter.js';
 
 export const PACKS = [
   desserts,
   christmas,
   fairyTales,
   oceanLife,
+  winter,
 ];
