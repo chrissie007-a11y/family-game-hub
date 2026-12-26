@@ -3,7 +3,9 @@
 // team sees the same card and can hit the buzzer if a banned word slips out.
 // Got it = +1 for the giving team. Buzz = +1 for the other team. Skip = 0.
 //
-// The deck order lives in rooms/<code>/deck (word ids). The giver's phone runs
+// The deck order lives in rooms/<code>/deck (word ids), with the cards' words
+// next to it in rooms/<code>/deckText, so every phone shows what the host dealt
+// even if its own copy of the word packs is older. The giver's phone runs
 // the turn (rooms/<code>/turn, writable by the giver and the host). Buzzers
 // write rooms/<code>/buzz/<uid>. The host's phone assigns teams and scores
 // each finished turn.
@@ -12,6 +14,7 @@ import { ref, update, set, get, remove, push, onValue } from 'firebase/database'
 import { WORDS, WORD_PACKS, looseKey } from './dontsay-words.js';
 import { token, levelById, DECK_LEVELS } from '../data.js';
 import { esc, shuffle } from '../ui.js';
+import { freshen } from '../update.js';
 
 export const defaultSettings = { deck: 'family', seconds: 60, rounds: 2, packs: ['default'] };
 const ROUND_CHOICES = [1, 2, 3, 4];
@@ -33,15 +36,17 @@ const playersOf = (room) => Object.entries(room.players || {}).sort((a, b) => (a
 const nameOf = (room, uid) => room.players?.[uid]?.name || 'Someone';
 const membersOf = (room, team) => playersOf(room).filter(([u]) => room.teams?.[u] === team).map(([u]) => u);
 
+// "Word|banned|banned…" back into a card.
+function cardFromText(id, text) {
+  const [word, ...banned] = String(text || '').split('|').map((s) => s.trim());
+  return word ? { id, word, banned: banned.filter(Boolean) } : null;
+}
 // Built-in words by id, plus the family's own (custom/<id> → "x-<id>").
 const BY_ID = new Map(WORDS.map((w) => [w.id, w]));
 function cardById(room, id) {
   if (!id) return null;
   if (id.startsWith('x-')) {
-    const c = room.custom?.[id.slice(2)];
-    if (!c) return null;
-    const [word, ...banned] = String(c.text).split('|').map((s) => s.trim());
-    return { id, word, banned: banned.filter(Boolean) };
+    return cardFromText(id, room.custom?.[id.slice(2)]?.text);
   }
   return BY_ID.get(id) || null;
 }
@@ -226,8 +231,10 @@ export async function start(ctx) {
   const r = { ...room, teams };
   if (!membersOf(r, 'A').length || !membersOf(r, 'B').length) { ctx.toast('Each team needs at least one player.'); return; }
   const { team, giver } = giverFor(r, 0);
+  const deck = buildDeck(room);
+  const deckText = deck.split(',').map((id) => { const c = cardById(room, id); return c ? [c.word, ...c.banned].join('|').replace(/\n/g, ' ') : ''; }).join('\n');
   await update(ref(db, `rooms/${code}`), {
-    status: 'play', gameAt: Date.now(), teams, deck: buildDeck(room), pos: 0, scores: { A: 0, B: 0 }, history: null, buzz: null,
+    status: 'play', gameAt: Date.now(), teams, deck, deckText, pos: 0, scores: { A: 0, B: 0 }, history: null, buzz: null,
     turn: { t: 0, round: 1, inRound: 0, team, giver, phase: 'ready', idx: 0, results: null },
   });
 }
@@ -309,7 +316,14 @@ function deckIds(room) {
   if (deckCache.src !== src) deckCache = { src, ids: Array.isArray(src) ? src : String(src).split(',').filter(Boolean) };
   return deckCache.ids;
 }
-const deckCard = (room, i) => { const ids = deckIds(room); return cardById(room, ids[((room.pos || 0) + i) % Math.max(1, ids.length)]); };
+let textCache = { src: null, lines: [] };
+function deckCard(room, i) {
+  const ids = deckIds(room);
+  const at = ((room.pos || 0) + i) % Math.max(1, ids.length);
+  const src = room.deckText || '';
+  if (textCache.src !== src) textCache = { src, lines: src.split('\n') };
+  return cardFromText(ids[at], textCache.lines[at]) || cardById(room, ids[at]);
+}
 
 export async function handle(act, el, ctx) {
   const { db, room, code, uid } = ctx;
@@ -381,9 +395,10 @@ export async function handle(act, el, ctx) {
       break;
     }
     case 'ds-end-turn': await update(ref(db, `rooms/${code}/turn`), { phase: 'done' }); break;
+    case 'ds-refresh': freshen(); break;
     case 'ds-next': nextTurn(ctx); break;
     case 'ds-again':
-      await update(ref(db, `rooms/${code}`), { status: 'lobby', turn: null, deck: null, pos: null, buzz: null });
+      await update(ref(db, `rooms/${code}`), { status: 'lobby', turn: null, deck: null, deckText: null, pos: null, buzz: null });
       break;
     default: break;
   }
@@ -440,7 +455,7 @@ function scoreStrip(room, active) {
 }
 
 function wordCard(card) {
-  if (!card) return '<div class="ds-card"><p class="ds-word">Out of words</p></div>';
+  if (!card) return '<div class="ds-card"><p class="ds-word">This phone is behind</p><p>It can\'t show this word. Refresh to catch up; you\'ll keep your seat.</p><button type="button" class="btn block" data-action="ds-refresh">Refresh</button></div>';
   return `<div class="ds-card">
     <p class="ds-word">${esc(card.word)}</p>
     <p class="ds-dont">Don't say</p>
