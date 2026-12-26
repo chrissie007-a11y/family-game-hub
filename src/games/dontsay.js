@@ -7,8 +7,8 @@
 // next to it in rooms/<code>/deckText, so every phone shows what the host dealt
 // even if its own copy of the word packs is older. The giver's phone runs
 // the turn (rooms/<code>/turn, writable by the giver and the host). Buzzers
-// write rooms/<code>/buzz/<uid>. The host's phone assigns teams and scores
-// each finished turn.
+// write rooms/<code>/buzz/<uid>. The host's phone assigns teams, scores each
+// finished turn and hands the game to the next giver, who taps Start.
 
 import { ref, update, set, get, remove, push, onValue } from 'firebase/database';
 import { WORDS, WORD_PACKS, looseKey } from './dontsay-words.js';
@@ -252,13 +252,13 @@ export function hostTick(ctx) {
   if (Object.keys(add).length) once(`teams-${Object.keys(add).join()}`, () => update(ref(db, `rooms/${code}/teams`), add));
   const turn = room.turn;
   if (room.status !== 'play' || !turn) return;
-  if (turn.phase === 'done') once(`score-${turn.t}`, () => scoreTurn(ctx));
+  if (turn.phase === 'done') once(`score-${room.gameAt}-${turn.t}`, () => scoreTurn(ctx));
   // Giver's phone went quiet after the timer ran out: end the turn for them.
-  if (turn.phase === 'live' && now(db) > (turn.endsAt || 0) + 4000) once(`end-${turn.t}`, () => update(ref(db, `rooms/${code}/turn`), { phase: 'done' }));
+  if (turn.phase === 'live' && now(db) > (turn.endsAt || 0) + 4000) once(`end-${room.gameAt}-${turn.t}`, () => update(ref(db, `rooms/${code}/turn`), { phase: 'done' }));
   // The giver left before starting: pick the next player on that team.
   if (turn.phase === 'ready' && turn.giver && !room.players?.[turn.giver]) {
     const { giver } = giverFor(room, turn.t);
-    if (giver) once(`regiver-${turn.t}-${giver}`, () => update(ref(db, `rooms/${code}/turn`), { giver }));
+    if (giver) once(`regiver-${room.gameAt}-${turn.t}-${giver}`, () => update(ref(db, `rooms/${code}/turn`), { giver }));
   }
 }
 
@@ -272,10 +272,14 @@ async function scoreTurn(ctx) {
   scores[turn.team] += got;
   scores[other(turn.team)] += buzzed;
   const p = room.players?.[turn.giver] || {};
+  const entry = { team: turn.team, uid: turn.giver, giver: p.name || 'Someone', color: p.color || 'white', got, buzzed, words: results };
+  // Straight on to the next giver, or to the final scores after the last turn.
+  const next = upNext({ ...room, history: { ...(room.history || {}), [turn.t]: entry } });
   await update(ref(db, `rooms/${code}`), {
-    status: 'between', scores, buzz: null,
+    scores, buzz: null,
     pos: (room.pos || 0) + (turn.idx || 0) + 1,
-    [`history/${turn.t}`]: { team: turn.team, uid: turn.giver, giver: p.name || 'Someone', color: p.color || 'white', got, buzzed, words: results },
+    [`history/${turn.t}`]: entry,
+    ...(next ? { status: 'play', turn: next } : { status: 'over' }),
   });
 }
 
@@ -296,12 +300,16 @@ function nextSlot(room) {
   return round > rounds ? null : { t, round, inRound };
 }
 
+function upNext(room) {
+  const slot = nextSlot(room);
+  return slot && { ...slot, ...giverFor(room, slot.t), phase: 'ready', idx: 0, results: null };
+}
+
+// Only for a table left on the old "between turns" screen.
 async function nextTurn(ctx) {
   const { db, room, code } = ctx;
-  const slot = nextSlot(room);
-  if (!slot) { await update(ref(db, `rooms/${code}`), { status: 'over' }); return; }
-  const { team, giver } = giverFor(room, slot.t);
-  await update(ref(db, `rooms/${code}`), { status: 'play', buzz: null, turn: { ...slot, team, giver, phase: 'ready', idx: 0, results: null } });
+  const next = upNext(room);
+  await update(ref(db, `rooms/${code}`), next ? { status: 'play', buzz: null, turn: next } : { status: 'over' });
 }
 
 /* ---------- Actions ---------- */
@@ -363,6 +371,8 @@ export async function handle(act, el, ctx) {
       break;
     }
     case 'ds-go': {
+      // The screen changes by itself, so ignore a tap meant for the last one.
+      if (turn.phase !== 'ready' || Date.now() - (ctx.ui.dsReadyAt || 0) < 700) return;
       const secs = room.settings?.seconds || defaultSettings.seconds;
       const t0 = now(db);
       await update(ref(db, `rooms/${code}/turn`), { phase: 'live', startedAt: t0, endsAt: t0 + secs * 1000, idx: 0 });
@@ -394,7 +404,7 @@ export async function handle(act, el, ctx) {
       }
       break;
     }
-    case 'ds-end-turn': await update(ref(db, `rooms/${code}/turn`), { phase: 'done' }); break;
+    case 'ds-end-turn': if (turn.phase === 'live') await update(ref(db, `rooms/${code}/turn`), { phase: 'done' }); break;
     case 'ds-refresh': freshen(); break;
     case 'ds-next': nextTurn(ctx); break;
     case 'ds-again':
@@ -427,14 +437,14 @@ function giverDuties(ctx) {
   const turn = room.turn;
   if (turn.phase !== 'live') return;
   const buzzAt = Object.values(room.buzz || {}).find((i) => i === turn.idx);
-  const key = `${turn.t}-${turn.idx}`;
+  const key = `${room.gameAt}-${turn.t}-${turn.idx}`;
   if (buzzAt !== undefined && lastBuzzKey !== key) {
     lastBuzzKey = key;
     ctx.ui.dsFlashUntil = Date.now() + 1500; // tell the giver why the card changed
     const card = deckCard(room, turn.idx);
     update(ref(db, `rooms/${code}/turn`), { [`results/${turn.idx}`]: { w: card?.word || '?', id: card?.id || '', r: 'buzz' }, idx: turn.idx + 1 }).catch(() => {});
   }
-  if (now(db) >= turn.endsAt) once(`timeup-${turn.t}`, () => update(ref(db, `rooms/${code}/turn`), { phase: 'done' }));
+  if (now(db) >= turn.endsAt) once(`timeup-${room.gameAt}-${turn.t}`, () => update(ref(db, `rooms/${code}/turn`), { phase: 'done' }));
 }
 
 /* ---------- Screens ---------- */
@@ -476,14 +486,19 @@ function playScreen(ctx) {
 
   if (turn.phase === 'ready') {
     keepTicking(ctx, false);
+    const readyKey = `${room.gameAt}-${turn.t}`;
+    if (ctx.ui.dsReadyKey !== readyKey) { ctx.ui.dsReadyKey = readyKey; ctx.ui.dsReadyAt = Date.now(); }
+    const last = room.history?.[turn.t - 1];
     return `${header(ctx)}${scoreStrip(room, turn.team)}
-    <main class="card stack pop center" style="max-width:640px;margin:0 auto">
+    ${last ? '<div class="grid-2">' : ''}
+    <main class="card stack pop center" ${last ? '' : 'style="max-width:640px;margin:0 auto"'}>
       <p class="eyebrow-ink">${teamName} is up</p>
       <h1>${isGiver ? "You're giving clues" : `${giverName} is giving clues`}</h1>
       <p class="muted">${isGiver ? 'Hold your phone so your team can\'t see it. Tap Start when everyone\'s ready.'
         : myTeam === turn.team ? 'Get ready to shout out guesses!' : 'You\'ll see the card too. Hit the buzzer if they say a banned word.'}</p>
-      ${isGiver || (ctx.isHost && !room.players?.[turn.giver]?.online) ? '<button class="btn primary block big" data-action="ds-go">Start the timer</button>' : ''}
-    </main>`;
+      ${isGiver || (ctx.isHost && !room.players?.[turn.giver]?.online) ? '<button class="btn primary block big" data-action="ds-go">Start the timer</button>' : `<p class="banner">${giverName} taps Start when ready.</p>`}
+    </main>
+    ${last ? `<section class="card stack">${turnRecap(last)}</section></div>` : ''}`;
   }
 
   // Live turn
@@ -532,6 +547,13 @@ function playScreen(ctx) {
   </main>`;
 }
 
+// What happened in a finished turn: the score and every word.
+function turnRecap(h) {
+  return `<h2>${esc(h.giver)} got ${h.got} for ${TEAMS[h.team].name}</h2>
+    ${h.buzzed ? `<p class="muted">${h.buzzed} buzzed, so ${TEAMS[other(h.team)].name} gets ${h.buzzed}.</p>` : ''}
+    <ul class="ds-results">${Object.values(h.words || {}).map((w) => `<li class="${w.r}"><span>${esc(w.w)}</span><em>${w.r === 'got' ? 'Got it' : w.r === 'buzz' ? 'Buzzed' : 'Skipped'}</em></li>`).join('') || '<li><span>No words this turn</span></li>'}</ul>`;
+}
+
 function betweenScreen(ctx) {
   keepTicking(ctx, false);
   const { room } = ctx;
@@ -542,9 +564,7 @@ function betweenScreen(ctx) {
   return `${header(ctx)}${scoreStrip(room)}
   <div class="grid-2">
     <main class="card stack pop">
-      <h2>${esc(h.giver)} got ${h.got} for ${TEAMS[room.turn.team].name}</h2>
-      ${h.buzzed ? `<p class="muted">${h.buzzed} buzzed, so ${TEAMS[other(room.turn.team)].name} gets ${h.buzzed}.</p>` : ''}
-      <ul class="ds-results">${(h.words || []).map((w) => `<li class="${w.r}"><span>${esc(w.w)}</span><em>${w.r === 'got' ? 'Got it' : w.r === 'buzz' ? 'Buzzed' : 'Skipped'}</em></li>`).join('') || '<li><span>No words this turn</span></li>'}</ul>
+      ${turnRecap({ team: room.turn.team, ...h })}
     </main>
     <section class="card stack pop">
       <h2>${last ? 'That was the last turn' : 'Up next'}</h2>
@@ -573,6 +593,7 @@ function overScreen(ctx) {
       <a class="linkish" href="#/">Back to the hub</a>
     </section>
     <section class="card stack pop">
+      ${room.history?.[room.turn?.t] ? `${turnRecap(room.history[room.turn.t])}<hr style="width:100%;border:0;border-top:1px solid var(--hair)">` : ''}
       <h2>Every turn</h2>
       <ul class="ds-results">${Object.values(room.history || {}).map((h) => `<li><span>${token(h.color, 20)} ${esc(h.giver)} · ${TEAMS[h.team].name}</span><em>${h.got} got${h.buzzed ? `, ${h.buzzed} buzzed` : ''}</em></li>`).join('')}</ul>
     </section>
@@ -581,7 +602,7 @@ function overScreen(ctx) {
 
 export function render(ctx) {
   const s = ctx.room.status;
-  if (s === 'between' || s === 'over') recordSeen(ctx.room, ctx.code);
+  if (s === 'between' || s === 'over' || ctx.room.turn?.phase === 'ready') recordSeen(ctx.room, ctx.code);
   if (s === 'play') return playScreen(ctx);
   if (s === 'between') return betweenScreen(ctx);
   if (s === 'over') return overScreen(ctx);
