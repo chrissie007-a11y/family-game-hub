@@ -4,7 +4,7 @@ import {
   query, orderByChild, limitToLast, off, get, child,
 } from 'firebase/database';
 import { db, auth, signIn, signInWithGoogle, signOutToGuest, usingEmulator } from './firebase.js';
-import { COLORS, colorById, token, DECK_LEVELS, levelById, GAMES, gameById, CATEGORIES, gameCats } from './data.js';
+import { colorById, colorKey, freeLook, lookPicker, token, DECK_LEVELS, levelById, GAMES, gameById, CATEGORIES, gameCats } from './data.js';
 import * as fillblank from './games/fillblank.js';
 import * as dontsay from './games/dontsay.js';
 import * as lastcard from './games/lastcard.js';
@@ -342,14 +342,12 @@ function syncLobbyListing() {
 async function joinRoom(code) {
   state.ui.joining = true;
   const p = state.profile;
-  const taken = new Set(Object.entries(state.room?.players || {}).filter(([id]) => id !== state.uid).map(([, pl]) => pl.color));
-  let color = p.color;
-  if (taken.has(color)) color = (COLORS.find((c) => !taken.has(c.id)) || COLORS[0]).id;
+  const color = freeLook(p.color, Object.entries(state.room?.players || {}).filter(([id]) => id !== state.uid).map(([, pl]) => pl.color));
   try {
     await set(ref(db, `rooms/${code}/players/${state.uid}`), {
       name: p.name, color, joinedAt: serverTimestamp(), online: true,
     });
-    if (color !== p.color) toast(`${colorById(p.color).name} was taken, so you're ${colorById(color).name} at this table.`);
+    if (colorKey(color) !== colorKey(p.color)) toast(`${colorById(p.color).name} was taken, so you're ${colorById(color).name} at this table.`);
   } catch (e) {
     console.error(e);
     toast("Couldn't join that table.");
@@ -435,18 +433,13 @@ function topbar() {
   const p = state.profile;
   return `<header class="topbar">
     <a class="brand" href="#/" aria-label="${HUB_NAME} home">${brandMark}<span class="display wordmark">My Board<span>Room</span></span></a>
-    ${p ? `<a class="me-chip" href="#/me" aria-label="Edit your name and color">${token(p.color, 34)}<span>${esc(p.name)}</span></a>` : ''}
+    ${p ? `<a class="me-chip" href="#/me" aria-label="Edit your name and look">${token(p.color, 34)}<span>${esc(p.name)}</span></a>` : ''}
   </header>
   ${usingEmulator ? '<p class="banner small" style="margin-bottom:14px">Test mode: running on the local Firebase emulator, not the real database.</p>' : ''}
   ${state.uid && !state.connected ? '<p class="banner small" style="margin-bottom:14px">Reconnecting…</p>' : ''}`;
 }
 
-function colorPicker(selected, taken = new Set()) {
-  return `<div class="colors" role="group" aria-label="Your color">${COLORS.map((c) => {
-    const isTaken = taken.has(c.id) && c.id !== selected;
-    return `<button type="button" class="pick ${isTaken ? 'taken' : ''}" data-action="pick-color" data-color="${c.id}" aria-pressed="${c.id === selected}" ${isTaken ? 'disabled aria-label="' + c.name + ', taken"' : ''}>${token(c.id, 40)}<span>${c.name}</span></button>`;
-  }).join('')}</div>`;
-}
+const colorPicker = (selected, taken, action) => lookPicker(selected, taken, (look) => `data-action="${action}" data-color="${look}"`);
 
 function profileScreen() {
   const p = state.profile || {};
@@ -455,13 +448,13 @@ function profileScreen() {
   const pending = state.route.name === 'room' ? state.route.code : null;
   return `${topbar()}
   <main class="card stack pop" style="max-width:560px;margin:0 auto">
-    <div class="profile-hero">${token(color, 84, colorById(color).name)}</div>
+    <div class="profile-hero">${token(color, 96, colorById(color).full)}</div>
     <h1 class="center">${p.name ? 'Your profile' : `Welcome to ${HUB_NAME}!`}</h1>
-    <p class="center muted">${pending ? `You're joining table <strong>${esc(pending)}</strong>. ` : ''}Pick a name and a color. No account needed: this device remembers you.</p>
+    <p class="center muted">${pending ? `You're joining table <strong>${esc(pending)}</strong>. ` : ''}Pick a name and a look. No account needed: this device remembers you.</p>
     <label class="field">Your name
       <input type="text" id="profile-name" maxlength="24" autocomplete="nickname" placeholder="Grandma Jo" value="${esc(name)}">
     </label>
-    <div class="stack" style="gap:8px"><strong>Your color and symbol</strong>${colorPicker(color)}</div>
+    <div class="stack" style="gap:8px"><strong>Your look</strong><p class="small muted">Mix any color, pattern and icon.</p>${colorPicker(color, [], 'pick-color')}</div>
     <button class="btn primary block" data-action="save-profile">${pending ? 'Join the table' : 'Save'}</button>
     ${p.name ? '<a class="linkish center" href="#/">Cancel</a>' : ''}
     ${accountBlock()}
@@ -483,6 +476,8 @@ function greeting() {
   return 'Good evening';
 }
 
+const PARADE = ['blue.stripes.star', 'orange.solid.dog', 'sky.dots.kitten', 'red.gingham.heart', 'yellow.solid.sun', 'plaid.party.none', 'green.waves.fish', 'purple.stars.moon', 'pink.dots.cupcake', 'navy.zigzag.boat', 'mint.solid.bunny'];
+
 function homeScreen() {
   const p = state.profile;
   const fresh = state.lobbies.filter(listingIsLive);
@@ -503,7 +498,7 @@ function homeScreen() {
           <a class="btn primary big" href="#/new" data-action="choose-new-game" data-game="">${icons.plus} Start a table</a>
           <a class="btn glass big" href="#/join">${icons.key} Join with a code</a>
         </div>
-        <div class="hero-foot"><div class="parade" aria-hidden="true">${COLORS.map((c) => token(c.id, 26)).join('')}</div><span>No sign-up. Just a name and a color.</span></div>
+        <div class="hero-foot"><div class="parade" aria-hidden="true">${PARADE.map((l) => token(l, 26)).join('')}</div><span>No sign-up. Just a name and a look.</span></div>
       </div>
     </section>
 
@@ -692,7 +687,7 @@ function seatsBlock(room) {
   const players = Object.entries(room.players || {}).sort((a, b) => (a[1].joinedAt || 0) - (b[1].joinedAt || 0));
   return `<div class="seats">${players.map(([id, p]) => `
     <div class="seat ${p.online ? '' : 'away'}">
-      ${token(p.color, 38, colorById(p.color).name)}
+      ${token(p.color, 38, colorById(p.color).full)}
       <div style="min-width:0">
         <div class="name">${esc(p.name)}${id === state.uid ? ' (you)' : ''}</div>
         <div class="small muted">${id === room.host ? 'Host · ' : ''}${p.online ? 'here' : 'away'}</div>
@@ -723,7 +718,7 @@ function waitingRoom(room) {
       <div class="row"><button class="btn sun" data-action="share" style="flex:1">Share the link</button><button class="btn" data-action="copy-link" style="flex:1">Copy link</button></div>
       <h2>At the table (${count})</h2>
       ${seatsBlock(room)}
-      ${me ? `<details><summary style="cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center">Change my color</summary>${colorPicker(me.color, taken).replaceAll('pick-color', 'seat-color')}</details>` : ''}
+      ${me ? `<details><summary style="cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center">Change my look</summary>${colorPicker(me.color, taken, 'seat-color')}</details>` : ''}
     </section>
     <section class="card stack pop">
       ${mod.lobbyPanel ? mod.lobbyPanel(gameCtx()) : ''}
@@ -881,6 +876,7 @@ async function handle(act, el) {
       const color = state.ui.pickColor || state.profile?.color || 'blue';
       saveProfile({ name, color });
       state.ui.pickColor = null;
+      window.scrollTo(0, 0);
       if (state.route.name === 'room') { afterRoomChange(); render(); }
       else if (state.route.name === 'home') { watchLobbies(); render(); }
       else go('/');
