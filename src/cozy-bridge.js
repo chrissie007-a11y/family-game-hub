@@ -15,7 +15,9 @@
 
 import { ref, set, get, update, remove, onValue, onDisconnect, serverTimestamp } from 'firebase/database';
 import { db, signIn } from './firebase.js';
-import { COLORS, colorById, colorKey, freeLook, lookFill, lookIcon, lookPicker } from './looks.js';
+import { COLORS, colorById, colorKey, freeLook, lookFill, lookIcon, token } from './looks.js';
+import { brandMark } from './ui.js';
+import { keepUpdated } from './update.js';
 
 const params = new URLSearchParams(location.search);
 const code = (params.get('t') || location.hash.replace(/^#\/?/, '') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
@@ -55,7 +57,7 @@ function makeCollection(path) {
   };
   return {
     async get() { return snap((await get(r)).val()); },
-    onSnapshot(cb, err) { return onValue(r, (s) => cb(snap(s.val())), (e) => err && err(e)); },
+    onSnapshot(cb, err) { return onValue(r, (s) => { const v = snap(s.val()); cb(v); if (/\/seats$/.test(path)) syncSeat(v.docs); }, (e) => err && err(e)); },
   };
 }
 
@@ -116,33 +118,43 @@ const look = {
   free: (want, used) => freeLook(want, used.map(key)),
   // A pass-and-play seat: the next free color with its own icon.
   guest(used) { const t = new Set(used.map(key)); return colorById((COLORS.find((c) => !t.has(c.id)) || COLORS[0]).id).look; },
-  picker: (cur, used) => lookPicker(String(cur).includes('.') ? cur : key(cur), used.map(key), (l) => `data-a="col" data-x="${l}"`),
 };
-// Picking a look on the island saves it for the hub too.
-function saveLook(l) {
-  if (!me || !l) return;
-  seatLook = l;
-  if (hubRoom?.players?.[me]) hubRoom.players[me].color = l;
-  update(ref(db, `rooms/${code}/players/${me}`), { color: l }).catch(() => {});
-  try {
-    const p = JSON.parse(localStorage.getItem('hub.profile') || 'null');
-    if (!p?.name) return;
-    const json = JSON.stringify({ name: p.name, color: l });
-    localStorage.setItem('hub.profile', json);
-    document.cookie = `hub_profile=${encodeURIComponent(json)}; Max-Age=${400 * 86400}; Path=/; SameSite=Lax${location.protocol === 'https:' ? '; Secure' : ''}`;
-    set(ref(db, `users/${me}/profile`), { name: p.name, color: l }).catch(() => {});
-  } catch { /* the seat still has it */ }
+// The look and name are only ever changed in the My BoardRoom profile. When a
+// player comes back from there, their seat at the table picks up the change.
+function profile() {
+  try { const p = JSON.parse(localStorage.getItem('hub.profile') || 'null'); return p?.name ? p : null; } catch { return null; }
 }
-document.addEventListener('click', (e) => {
-  const b = e.target.closest?.('.lk-pick[data-a="col"]');
-  if (b && !b.disabled) saveLook(b.dataset.x);
-}, true);
+async function syncProfile(room) {
+  const p = profile();
+  const at = room?.players || {};
+  if (!p || !at[me] || room.status !== 'lobby') return;
+  const color = freeLook(p.color, Object.entries(at).filter(([id]) => id !== me).map(([, x]) => x.color));
+  if (colorById(at[me].color).look === color && at[me].name === p.name) return;
+  seatLook = color;
+  await update(ref(db, `rooms/${code}/players/${me}`), { color, name: p.name }).catch(() => {});
+}
+// The island keeps its own list of seats; keep this player's in step.
+let lastSeat = '';
+function syncSeat(docs) {
+  if (docs) seatDocs = docs;
+  if (!me || island?.phase !== 'lobby' || !hubRoom?.players?.[me]) return;
+  const seats = seatDocs.map((d) => d.data());
+  const mineNow = seats.find((x) => x?.id === me);
+  if (!mineNow) return;
+  const color = look.free(look.mine(), seats.filter((x) => x && x.id !== me).map((x) => x.color));
+  const name = String(hubRoom.players[me].name || mineNow.name).slice(0, 16);
+  if (mineNow.color === color && mineNow.name === name) return;
+  const want = `${color}|${name}`;
+  if (lastSeat === want) return;
+  lastSeat = want;
+  makeDoc(`tables/main/seats/${me}`).set({ ...mineNow, color, name }).catch(() => { lastSeat = ''; });
+}
+let seatDocs = [];
 
 // Fill in the name from the My BoardRoom profile, so nobody types it twice.
-function prefill() {
-  let p = null;
-  try { p = JSON.parse(localStorage.getItem('hub.profile') || 'null'); } catch { /* fine */ }
-  if (!p?.name) return;
+function prefill(seatName) {
+  const p = profile() || { name: seatName };
+  if (!p.name) return;
   const tryFill = () => {
     const nm = document.getElementById('nm');
     if (!nm) return;
@@ -171,6 +183,7 @@ const escHtml = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;
 function onIsland(data) {
   island = data;
   syncHub();
+  syncSeat();
   autoStart();
 }
 let lastStatus = '';
@@ -209,6 +222,7 @@ function presence() {
     hubRoom = s.val();
     if (!hubRoom) return;
     syncHub();
+    syncSeat();
     drawHubPanel();
     autoStart();
   });
@@ -240,35 +254,27 @@ function autoStart() {
 }
 setInterval(() => { if (!seatedOnce) autoStart(); }, 1600);
 
-const css = `
-body.br #scHome [data-a="host"], body.br #offNote { display: none }
-#brWait { text-align: center; font: 600 18px Fredoka, system-ui; margin-top: 12px }
-#brHub { margin-bottom: 12px }
-#brHub .brtop { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap }
-#brHub .brcode { font: 700 44px/1 Fredoka, system-ui; letter-spacing: .14em; color: #22324a }
-#brHub .brrow { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px }
-#brHub .brrow .btn { flex: 1 1 140px }
-#brHub .brnote { font-size: 13px; color: var(--mute); margin-top: 8px }
-#brHub .brseg { display: inline-flex; border: 3px solid var(--line); border-radius: 999px; overflow: hidden }
-#brHub .brseg button { min-height: 38px; padding: 0 14px; border: 0; background: var(--card); font: 700 14px Nunito, system-ui; color: #22324a }
-#brHub .brseg button[aria-pressed="true"] { background: var(--acc2) }
-#brHome { flex: none; color: #22324a; display: inline-flex; align-items: center; gap: 2px; min-height: 34px; padding: 0 10px 0 5px !important; margin-right: 2px }
-#brHome svg { width: 18px; height: 18px }
-#hd .brand { min-width: 0 }
-@media (max-width: 440px) { body.br .brand svg { display: none } body.br .brand { font-size: 18px } body.br.br-game .brand { display: none } }
-`;
 function hubPanel() {
   document.body.classList.add('br');
-  const st = document.createElement('style');
-  st.textContent = css;
-  document.head.appendChild(st);
-  const lobby = document.getElementById('scLobby');
-  if (lobby) {
+  const left = document.getElementById('lbLeft');
+  const go = document.getElementById('lbGo');
+  if (left && go) {
     const el = document.createElement('div');
     el.className = 'panel';
     el.id = 'brHub';
-    lobby.insertBefore(el, lobby.firstChild);
+    left.insertBefore(el, left.firstChild);
+    const own = document.createElement('div');
+    own.className = 'panel';
+    own.id = 'brHost';
+    go.parentNode.insertBefore(own, go);
   }
+  // The same bar as every other My BoardRoom page.
+  const top = document.createElement('div');
+  top.id = 'brTop';
+  top.innerHTML = `<a class="bm" href="../#/" aria-label="My BoardRoom home">${brandMark}<span>My Board<em>Room</em></span></a><a class="bme" href="../#/me" aria-label="Edit your name and look"></a>`;
+  document.body.insertBefore(top, document.getElementById('hd'));
+  // After saving the profile, come back to this island.
+  top.querySelector('.bme').addEventListener('click', () => { try { sessionStorage.setItem('hub.back', location.href); } catch { /* lands on the home page instead */ } });
   const home = document.getElementById('scHome');
   if (home) {
     const w = document.createElement('p');
@@ -314,19 +320,19 @@ function drawHubPanel() {
   const priv = !!hubRoom.settings?.private;
   const locked = !!hubRoom.settings?.locked;
   const host = isHubHost();
-  el.innerHTML = `<div class="brtop">
-      <div><h2 style="margin:0">${escHtml(hubRoom.name || 'Cozy Isles')}</h2><small style="color:var(--mute)">Room code</small>
-        <div class="brcode" aria-label="Room code ${code.split('').join(' ')}">${code}</div></div>
-      ${host ? `<div class="brseg" role="group" aria-label="Who can find it">
-        <button type="button" data-br="open" aria-pressed="${!priv}">Open</button><button type="button" data-br="private" aria-pressed="${priv}">Private</button></div>` : ''}
-    </div>
-    <div class="brrow">
-      <button type="button" class="btn pri" data-br="share">Share the link</button>
-      <button type="button" class="btn" data-br="copy">Copy link</button>
-      ${host ? `<button type="button" class="btn" data-br="lock">${locked ? 'Reopen table' : 'Close table'}</button>` : ''}
-    </div>
-    <p class="brnote">${priv ? 'Private: only people with the link or code can join.' : 'Open: shows in Open tables on My BoardRoom.'} ${locked ? 'Closed: nobody new can join.' : 'Anyone with the link can join.'}</p>
-`;
+  const mine = hubRoom.players?.[me];
+  const chip = document.querySelector('#brTop .bme');
+  if (chip && mine) chip.innerHTML = `${token(mine.color, 34)}<b>${escHtml(mine.name)}</b>`;
+  el.innerHTML = `<p class="brk">Cozy Isles</p><h1>${escHtml(hubRoom.name || 'Cozy Isles')}</h1>
+    <div class="brmid"><p class="brk">Room code</p><div class="brcode" aria-label="Room code ${code.split('').join(' ')}">${code}</div></div>
+    <div class="brrow"><button type="button" class="btn pri" data-br="share">Share the link</button><button type="button" class="btn" data-br="copy">Copy link</button></div>
+    <p class="brnote">${locked ? 'Closed: nobody new can join.' : 'Anyone with the link can join.'}</p>`;
+  const own = document.getElementById('brHost');
+  own.classList.toggle('hide', !host);
+  if (host) own.innerHTML = `<strong class="brlab">Who can find it</strong>
+    <div class="brseg" role="group" aria-label="Who can find it">
+      <button type="button" data-br="open" aria-pressed="${!priv}"><strong>Open</strong>Shows in Open tables.</button><button type="button" data-br="private" aria-pressed="${priv}"><strong>Private</strong>Only with your link or code.</button></div>
+    <button type="button" class="btn" data-br="lock">${locked ? 'Reopen table' : 'Close table to new players'}</button>`;
 }
 
 async function onHubClick(e) {
@@ -398,10 +404,13 @@ async function boot() {
     return;
   }
   me = user.uid;
-  prefill();
+  const room = (await get(ref(db, `rooms/${code}`))).val();
+  await syncProfile(room);
+  prefill(room?.players?.[me]?.name);
   hubPanel();
   presence();
   autoStart();
+  keepUpdated({ base: '../', safe: () => !island || ['lobby', 'over'].includes(island.phase) });
   resolveReady({
     db: { doc: makeDoc, collection: makeCollection },
     user: { id: async () => user.uid },

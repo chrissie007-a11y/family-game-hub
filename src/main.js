@@ -177,6 +177,13 @@ function parseRoute() {
   return { name: 'home' };
 }
 const go = (hash) => { location.hash = hash; };
+// After the profile: back to the island someone came from, or the home page.
+function goBack() {
+  let back = '';
+  try { back = sessionStorage.getItem('hub.back') || ''; sessionStorage.removeItem('hub.back'); } catch {}
+  if (back.startsWith(new URL('./cozy/', location.href).href)) location.replace(back);
+  else go('/');
+}
 
 let toastTimer;
 function toast(msg) {
@@ -457,7 +464,7 @@ function profileScreen() {
     </label>
     <div class="stack" style="gap:8px"><strong>Your look</strong><p class="small muted">Mix any color, pattern and icon.</p>${colorPicker(color, [], 'pick-color')}</div>
     <button class="btn primary block" data-action="save-profile">${pending ? 'Join the table' : 'Save'}</button>
-    ${p.name ? '<a class="linkish center" href="#/">Cancel</a>' : ''}
+    ${p.name ? '<button type="button" class="linkish center" data-action="profile-cancel">Cancel</button>' : ''}
     ${accountBlock()}
   </main>`;
 }
@@ -880,9 +887,10 @@ async function handle(act, el) {
       window.scrollTo(0, 0);
       if (state.route.name === 'room') { afterRoomChange(); render(); }
       else if (state.route.name === 'home') { watchLobbies(); render(); }
-      else go('/');
+      else goBack();
       break;
     }
+    case 'profile-cancel': goBack(); break;
     case 'google-signin': googleSignIn(); break;
     case 'google-signout': googleSignOut(); break;
     case 'pick-shelf':
