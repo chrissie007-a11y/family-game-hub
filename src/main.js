@@ -972,4 +972,4 @@ signIn().then(async (user) => {
 export { push, ref, update, set, remove };
 
 // Move to a newer version of the site between games, never in the middle of one.
-keepUpdated({ base: './', safe: () => state.route.name !== 'room' || !state.room || ['lobby', 'between', 'over'].includes(state.room.status) });
+keepUpdated({ base: './', safe: () => state.route.name !== 'room' || !state.room || ['lobby', 'between', 'over'].includes(state.room.status) || (state.room.status === 'play' && state.room.turn?.phase === 'ready') });
