@@ -6,16 +6,22 @@
 // The host's phone is the referee. Hands live at private/<code>/hands/<uid>,
 // readable only by that player (and the host). Plays go to
 // private/<code>/plays/<uid>, readable only by the host, which shuffles them
-// and shows them without names. The judge writes their pick to rooms/<code>/pick.
+// and shows them without names. Twice a game a player can swap up to 3 cards:
+// they write the request to rooms/<code>/players/<uid>/swap and the host's phone
+// changes the hand. The count used so far is kept in the hand itself.
+// The judge writes their pick to rooms/<code>/pick.
 
 import { ref, update, set, get, remove, push, onValue, off } from 'firebase/database';
 import { PROMPTS, ANSWERS } from './fillblank-cards.js';
 import { token, levelById, DECK_LEVELS, COLORS } from '../data.js';
 import { esc, shuffle } from '../ui.js';
+import './fillblank.css';
 
 export const defaultSettings = { deck: 'family', target: 7 };
 const HAND = 7;
 const WRITE_INS = 3; // write-your-own answers per player per game
+const SWAPS = 2;     // times per game a player can discard cards for new ones
+const SWAP_MAX = 3;  // cards per discard
 
 const rankOf = (level) => levelById(level).rank;
 
@@ -47,14 +53,26 @@ function filled(prompt, answer, cls = 'blank') {
 
 /* ---------- My hand (live) ---------- */
 
-let hand = { key: '', cards: null, unsub: null };
+let hand = { key: '', cards: null, swaps: 0, fresh: [], unsub: null };
 function watchHand(ctx) {
   const key = `${ctx.code}/${ctx.uid}`;
   if (hand.key === key) return hand.cards;
   if (hand.unsub) hand.unsub();
   const r = ref(ctx.db, `private/${ctx.code}/hands/${ctx.uid}`);
-  const cb = onValue(r, (snap) => { hand.cards = snap.val()?.cards || []; ctx.render(); }, () => { hand.cards = []; });
-  hand = { key, cards: null, unsub: () => off(r, 'value', cb) };
+  const cb = onValue(r, (snap) => {
+    const v = snap.val() || {};
+    const cards = v.cards || [];
+    const swaps = v.swaps || 0;
+    // Cards that just came from a discard get a "New" tag and a little deal-in.
+    if (hand.cards && swaps > hand.swaps) {
+      const had = new Set(hand.cards.map((c) => c.id));
+      hand.fresh = cards.filter((c) => !had.has(c.id)).map((c) => c.id);
+      hand.freshAt = Date.now();
+    } else if (swaps < hand.swaps) hand.fresh = [];
+    hand.cards = cards; hand.swaps = swaps;
+    ctx.render();
+  }, () => { hand.cards = []; });
+  hand = { key, cards: null, swaps: 0, fresh: [], unsub: () => off(r, 'value', cb) };
   return null;
 }
 
@@ -71,6 +89,7 @@ export function lobbyPanel(ctx) {
   return `
     <h2>Fill the Blank</h2>
     <p class="muted">Each round one player is the judge and reads a card with a blank. Everyone else plays their funniest answer from their hand. The judge picks a favorite without knowing whose it is. That player gets a point.</p>
+    <p class="muted">Stuck with a bad hand? Twice a game you can discard up to 3 cards and draw new ones.</p>
     ${isHost ? `<div class="stack" style="gap:8px"><strong>Points to win</strong>
       <div class="row">${[5, 7, 10].map((n) => `<button type="button" class="chip" data-action="fb-target" data-n="${n}" aria-pressed="${n === target}" style="padding:6px 16px">${n}</button>`).join('')}</div></div>`
       : `<p><strong>First to ${target} points wins.</strong></p>`}
@@ -140,14 +159,28 @@ async function once(key, fn) {
   try { await fn(); } catch (e) { console.error(e); busy.delete(key); }
 }
 
+// The answer deck is read, changed and written back, so those jobs take turns.
+let deckLine = Promise.resolve();
+function inTurn(fn) {
+  const run = deckLine.then(fn);
+  deckLine = run.catch(() => {});
+  return run;
+}
+
 export function hostTick(ctx) {
   const { room } = ctx;
   if (!room.round || room.status === 'lobby') return;
   // Anyone who joined mid-game gets a hand.
   const late = playersOf(room).map(([u]) => u).filter((u) => !room.dealt?.[u]);
-  if (late.length) once(`deal-${late.join(',')}`, () => dealLate(ctx, late));
+  if (late.length) once(`deal-${late.join(',')}`, () => inTurn(() => dealLate(ctx, late)));
 
   const r = room.round;
+  if (room.status === 'play') {
+    for (const [u, p] of Object.entries(room.players || {})) {
+      const s = p.swap;
+      if (s?.rid === r.rid && !room.done?.[u]) once(`swap-${u}-${r.rid}-${s.n}`, () => inTurn(() => swapCards(ctx, u, s)));
+    }
+  }
   if (room.status === 'play' && joshOn(room) && r.judge !== JOSH && !room.done?.[JOSH] && room.dealt?.[JOSH]) {
     once(`josh-${r.rid}`, () => joshPlays(ctx, r.rid));
   }
@@ -158,7 +191,7 @@ export function hostTick(ctx) {
     once(`judge-${r.rid}`, () => toJudging(ctx));
   }
   if (room.status === 'judge' && room.pick) {
-    once(`reveal-${r.rid}`, () => toReveal(ctx));
+    once(`reveal-${r.rid}`, () => inTurn(() => toReveal(ctx)));
   }
 }
 
@@ -175,6 +208,24 @@ async function joshPlays(ctx, rid) {
   const card = cards[Math.floor(Math.random() * cards.length)];
   await set(ref(db, `private/${code}/plays/${JOSH}`), { rid, text: card.text, cardId: card.id });
   await set(ref(db, `rooms/${code}/done/${JOSH}`), true);
+}
+
+// Trade a player's discards for new cards. Discards go to the bottom of the deck.
+async function swapCards(ctx, uid, swap) {
+  const { db, code } = ctx;
+  const [handSnap, deckSnap] = await Promise.all([get(ref(db, `private/${code}/hands/${uid}`)), get(ref(db, `private/${code}/deck/answers`))]);
+  const h = handSnap.val();
+  const used = h?.swaps || 0;
+  if (!h?.cards || used >= SWAPS || swap.n !== used + 1) return;
+  const answers = deckSnap.val() || [];
+  const out = [...new Set(swap.ids || [])].filter((id) => h.cards.some((c) => c.id === id)).slice(0, Math.min(SWAP_MAX, answers.length));
+  if (!out.length) return;
+  const gone = [];
+  const cards = h.cards.map((c) => { if (!out.includes(c.id)) return c; gone.push(c); return answers.shift(); });
+  await update(ref(db), {
+    [`private/${code}/hands/${uid}`]: { cards, swaps: used + 1 },
+    [`private/${code}/deck/answers`]: [...answers, ...gone],
+  });
 }
 
 async function dealLate(ctx, uids) {
@@ -224,7 +275,7 @@ async function toReveal(ctx) {
     const hs = await get(ref(db, `private/${code}/hands/${uid}`));
     const cards = (hs.val()?.cards || []).filter((c) => c.id !== p.cardId);
     while (cards.length < HAND && answers.length) cards.push(answers.shift());
-    changes[`private/${code}/hands/${uid}`] = { cards };
+    changes[`private/${code}/hands/${uid}`] = { cards, swaps: hs.val()?.swaps || 0 };
   }
   changes[`private/${code}/deck/answers`] = answers;
   await update(ref(db), changes);
@@ -295,7 +346,27 @@ export async function handle(act, el, ctx) {
       ctx.toast(kind === 'prompt' ? 'Prompt added.' : 'Answer card added.');
       break;
     }
-    case 'fb-select': ctx.ui.fbSel = { rid: room.round.rid, id: el.dataset.card }; ctx.ui.fbWriting = false; ctx.render(); break;
+    case 'fb-select': ctx.ui.fbSel = { rid: room.round.rid, id: el.dataset.card }; ctx.ui.fbDrop = null; ctx.ui.fbWriting = false; ctx.render(); break;
+    case 'fb-discard-open': ctx.ui.fbDrop = { rid: room.round.rid, ids: [] }; ctx.ui.fbSel = null; ctx.ui.fbWriting = false; ctx.render(); break;
+    case 'fb-discard-cancel': ctx.ui.fbDrop = null; ctx.render(); break;
+    case 'fb-discard-pick': {
+      const d = ctx.ui.fbDrop;
+      if (!d) return;
+      const id = el.dataset.card;
+      if (d.ids.includes(id)) d.ids = d.ids.filter((x) => x !== id);
+      else if (d.ids.length >= SWAP_MAX) { ctx.toast(`You can discard up to ${SWAP_MAX} cards at a time.`); return; }
+      else d.ids = [...d.ids, id];
+      ctx.render();
+      break;
+    }
+    case 'fb-discard-go': {
+      const d = ctx.ui.fbDrop;
+      if (!d?.ids.length || d.rid !== room.round.rid || room.status !== 'play' || room.done?.[uid] || hand.swaps >= SWAPS) return;
+      ctx.ui.fbDrop = null;
+      try { await set(ref(db, `rooms/${code}/players/${uid}/swap`), { rid: d.rid, n: hand.swaps + 1, ids: d.ids }); }
+      catch (e) { console.error(e); ctx.toast("Couldn't discard those. Try again."); }
+      break;
+    }
     case 'fb-write-open': ctx.ui.fbWriting = true; ctx.ui.fbSel = null; ctx.render(); break;
     case 'fb-play': {
       const rid = room.round.rid;
@@ -359,7 +430,18 @@ function header(ctx, sub) {
 }
 
 function promptCard(text, answer, small = false) {
-  return `<div class="fb-prompt${small ? ' small' : ''}"><p>${filled(text, answer)}</p></div>`;
+  return `<div class="fb-prompt${small ? ' small' : ''}"><div class="fb-face"><p>${filled(text, answer)}</p>${small ? '' : '<small class="fb-mark">Fill the Blank</small>'}</div></div>`;
+}
+
+// A steady little tilt for each card, so the hand looks dealt by a person.
+const tilt = (id) => { let h = 7; for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) % 997; return ((h % 7) - 3) * 0.45; };
+// One answer card. Pass an action to make it tappable.
+function answerCard(c, { action = '', on = false, cls = '', tag = '', age = -1 } = {}) {
+  const style = `--tilt:${tilt(c.id)}deg${age >= 0 ? `;--age:-${age}ms` : ''}`;
+  const face = `<span class="fb-text">${esc(c.text)}</span><span class="fb-pip" aria-hidden="true"></span>${tag}`;
+  return action
+    ? `<button type="button" class="fb-card ${cls}" style="${style}" data-action="${action}" data-card="${esc(c.id)}" aria-pressed="${on}">${face}</button>`
+    : `<div class="fb-card ${cls}" style="${style}">${face}</div>`;
 }
 
 function judgeLine(ctx) {
@@ -418,6 +500,11 @@ function playScreen(ctx) {
   const sel = ctx.ui.fbSel?.rid === r.rid ? ctx.ui.fbSel.id : null;
   const selCard = (cards || []).find((c) => c.id === sel);
   const left = WRITE_INS - (room.players?.[uid]?.writeIns || 0);
+  const drop = ctx.ui.fbDrop?.rid === r.rid && hand.swaps < SWAPS ? ctx.ui.fbDrop : null;
+  const swapsLeft = SWAPS - hand.swaps;
+  const swap = room.players?.[uid]?.swap;
+  const swapping = swap?.rid === r.rid && swap.n > hand.swaps;
+  const age = Date.now() - (hand.freshAt || 0);
   const writing = ctx.ui.fbWriting;
   const preview = writing ? (ctx.drafts['fb-write'] || '') : selCard?.text;
   return `${header(ctx)}
@@ -425,13 +512,27 @@ function playScreen(ctx) {
     ${judgeLine(ctx)}
     ${promptCard(r.prompt.text, preview)}
     ${cards === null ? '<p class="muted center">Dealing your cards…</p>' : `
-    <p class="small muted">Your hand: tap a card to try it in the blank.</p>
-    <div class="fb-hand" role="group" aria-label="Your cards">${cards.map((c) => `
-      <button type="button" class="fb-card" data-action="fb-select" data-card="${esc(c.id)}" aria-pressed="${c.id === sel}">${esc(c.text)}</button>`).join('')}
-      ${left > 0 ? `<button type="button" class="fb-card write" data-action="fb-write-open" aria-pressed="${!!writing}">Write your own<span class="small">${left} left this game</span></button>` : ''}
+    <div class="fb-hand-head">
+      <p class="small muted grow">${drop ? `<strong>Tap up to ${SWAP_MAX} cards to discard.</strong> You'll draw new ones and still play this round.` : 'Your hand: tap a card to try it in the blank.'}</p>
+      ${drop ? '' : swapping ? '<span class="small muted">Drawing new cards…</span>'
+        : `<button type="button" class="btn small" data-action="fb-discard-open" ${swapsLeft > 0 ? '' : 'disabled'}>${swapsLeft > 0 ? `Discard cards · ${swapsLeft} left` : 'No discards left'}</button>`}
+    </div>
+    <div class="fb-hand${drop ? ' dropping' : ''}" role="group" aria-label="Your cards">${cards.map((c) => {
+      const isNew = hand.fresh.includes(c.id);
+      const out = drop?.ids.includes(c.id);
+      return answerCard(c, {
+        action: drop ? 'fb-discard-pick' : 'fb-select', on: drop ? !!out : c.id === sel,
+        cls: `${out ? 'out' : ''}${swapping && swap.ids?.includes(c.id) ? ' leaving' : ''}${isNew && age < 700 ? ' fresh' : ''}`,
+        tag: out ? '<em class="fb-tag out">Discard</em>' : isNew ? '<em class="fb-tag">New</em>' : '', age: isNew && age < 700 ? age : -1,
+      });
+    }).join('')}
+      ${left > 0 && !drop ? `<button type="button" class="fb-card write" data-action="fb-write-open" aria-pressed="${!!writing}"><span class="fb-text">Write your own</span><span class="small">${left} left this game</span></button>` : ''}
     </div>`}
     ${writing ? `<label class="field">Your answer<input type="text" id="fb-write" maxlength="120" placeholder="Something only this family would get" value="${esc(ctx.drafts['fb-write'] || '')}"></label>` : ''}
-    <button class="btn primary block" data-action="fb-play" ${selCard || writing ? '' : 'disabled'}>${selCard || writing ? 'Play this card' : 'Pick a card'}</button>
+    <div class="fb-bar${drop || selCard || writing ? ' float' : ''}">${drop ? `
+      <button class="btn" data-action="fb-discard-cancel">Keep my cards</button>
+      <button class="btn primary grow" data-action="fb-discard-go" ${drop.ids.length ? '' : 'disabled'}>${drop.ids.length ? `Discard ${drop.ids.length}` : 'Discard'}</button>` : `
+      <button class="btn primary grow" data-action="fb-play" ${selCard || writing ? '' : 'disabled'}>${selCard || writing ? 'Play this card' : 'Pick a card'}</button>`}</div>
     ${waitingOn(ctx)}
     ${tools}
   </main>`;
@@ -450,10 +551,8 @@ function judgeScreen(ctx) {
     ${judgeLine(ctx)}
     ${promptCard(r.prompt.text, cards.find((c) => c.id === sel)?.text || '')}
     <p class="muted">${canPick ? (isJudge ? 'Read them out loud, then tap your favorite.' : (room.players?.[r.judge] ? `${esc(nameOf(room, r.judge))} is away, so you can pick for them.` : 'The judge left, so you pick this round.')) : `${esc(nameOf(room, r.judge))} is choosing a favorite…`}</p>
-    <div class="fb-hand played">${cards.map((c) => canPick
-      ? `<button type="button" class="fb-card" data-action="fb-judge-select" data-card="${c.id}" aria-pressed="${c.id === sel}">${esc(c.text)}</button>`
-      : `<div class="fb-card">${esc(c.text)}</div>`).join('')}</div>
-    ${canPick ? `<button class="btn primary block" data-action="fb-judge-confirm" ${sel ? '' : 'disabled'}>${sel ? 'This one wins' : 'Tap your favorite'}</button>` : ''}
+    <div class="fb-hand played">${cards.map((c) => answerCard(c, canPick ? { action: 'fb-judge-select', on: c.id === sel } : {})).join('')}</div>
+    ${canPick ? `<div class="fb-bar${sel ? ' float' : ''}"><button class="btn primary grow" data-action="fb-judge-confirm" ${sel ? '' : 'disabled'}>${sel ? 'This one wins' : 'Tap your favorite'}</button></div>` : ''}
     ${hostTools(ctx)}
   </main>`;
 }
