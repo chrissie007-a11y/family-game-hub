@@ -1,0 +1,26 @@
+/* The home screen app: tabs along the bottom, room for the phone's edges. */
+.app-tabs { position: fixed; z-index: 40; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(4, 1fr); max-width: 100%;
+  padding: 6px max(10px, env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+  background: rgba(255,255,255,.94); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); box-shadow: 0 -1px 0 var(--hair); }
+.app-tabs a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 50px; border-radius: 14px; color: var(--muted); text-decoration: none; font-size: 12px; font-weight: 600; line-height: 1.2; }
+.app-tabs a[aria-current=page] { color: var(--accent); }
+.app-tabs a:active { background: var(--accent-soft); }
+.app-tabs a:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.app-tabs svg { width: 24px; height: 24px; }
+.in-app body { overscroll-behavior-y: none; }
+.in-app #app { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
+.in-app #app:has(.app-tabs) { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+.in-app .app-tabs ~ .toast { bottom: calc(82px + env(safe-area-inset-bottom)); }
+.in-app .topbar, .in-app .app-tabs { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+
+.app-card { display: flex; align-items: center; gap: 14px; padding: 14px 16px; background: var(--surface); border-radius: var(--radius); box-shadow: var(--ring), var(--lift); margin-bottom: 18px; }
+.app-card > svg { width: 46px; height: 46px; flex: none; }
+.app-card .grow { flex: 1; min-width: 0; }
+.app-card strong, .app-card .small { display: block; }
+.app-card .shut { flex: none; width: 44px; height: 44px; margin-right: -10px; border: 0; background: none; color: var(--muted); font: 400 24px/1 system-ui; cursor: pointer; }
+.app-card.back { background: var(--ink); color: #fff; }
+.app-card.back .small { color: rgba(255,255,255,.75); }
+.app-card.back .btn { background: #fff; color: var(--ink); }
+.app-steps { margin: 0; padding: 0; list-style: none; counter-reset: s; display: grid; gap: 14px; }
+.app-steps li { counter-increment: s; position: relative; padding-left: 44px; min-height: 30px; }
+.app-steps li::before { content: counter(s); position: absolute; left: 0; top: 0; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 10px; background: var(--accent-soft); color: var(--accent); font-weight: 700; }

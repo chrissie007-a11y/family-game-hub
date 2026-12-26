@@ -1,4 +1,5 @@
 import './style.css';
+import './app-mode.css';
 import {
   ref, onValue, update, set, remove, onDisconnect, serverTimestamp, push,
   query, orderByChild, limitToLast, off, get, child,
@@ -18,6 +19,7 @@ import * as land from './games/land.js';
 import * as golf from './games/golf.js';
 import * as cozy from './games/cozy.js';
 import { keepUpdated } from './update.js';
+import { isApp, isIOS, isAndroid, canInstallNow, watchInstall, installNow, hideInstallCard, showInstallCard, rememberTable, forgetTable, rememberedTable, keepAwake } from './app-mode.js';
 import { esc, newCode, roomLink, brandMark, gameArt } from './ui.js';
 
 export const HUB_NAME = 'My BoardRoom';
@@ -175,6 +177,7 @@ function parseRoute() {
   if (name === 'new') return { name: 'create' };
   if (name === 'join') return { name: 'join' };
   if (name === 'me') return { name: 'profile' };
+  if (name === 'app') return { name: 'app' };
   return { name: 'home' };
 }
 const go = (hash) => { location.hash = hash; };
@@ -282,6 +285,7 @@ function afterRoomChange() {
   const code = state.roomCode;
   if (!room || !state.uid) return;
   const me = room.players?.[state.uid];
+  if (me && !state.ui.left) { if (room.status === 'over') forgetTable(code); else rememberTable(code); }
 
   // Join automatically when arriving from a link (profile is already set).
   if (!me && state.profile && !state.ui.joining && !state.ui.left && !room.settings?.locked) {
@@ -346,6 +350,20 @@ function syncLobbyListing() {
   onDisconnect(child(lr, 'online')).set(0).catch(() => {});
 }
 
+// Still seated somewhere? Offer the way back, since phones close apps in the background.
+async function findMyTable() {
+  const code = rememberedTable();
+  state.myTable = null;
+  if (!code) return;
+  try {
+    const room = (await get(ref(db, `rooms/${code}`))).val();
+    if (!room?.players?.[state.uid] || room.status === 'over' || !GAME_MODULES[room.game]) { forgetTable(code); return; }
+    if (state.route.name !== 'home') return;
+    state.myTable = { code, name: room.name, game: room.game, status: room.status };
+    render();
+  } catch { /* offline: ask again next time */ }
+}
+
 /* ---------- Actions ---------- */
 
 async function joinRoom(code) {
@@ -406,6 +424,7 @@ async function leaveTable() {
     if (!confirm(msg)) return;
   }
   state.ui.left = true;
+  forgetTable(code);
   const others = Object.entries(room.players || {}).filter(([id, p]) => id !== state.uid && p.online);
   try {
     if (room.host === state.uid) {
@@ -467,6 +486,7 @@ function profileScreen() {
     <button class="btn primary block" data-action="save-profile">${pending ? 'Join the table' : 'Save'}</button>
     ${p.name ? '<button type="button" class="linkish center" data-action="profile-cancel">Cancel</button>' : ''}
     ${accountBlock()}
+    ${p.name ? `<a class="linkish center" href="#/app">${isApp ? 'Share the app' : 'Get the phone app'}</a>` : ''}
   </main>`;
 }
 
@@ -487,6 +507,59 @@ function greeting() {
 
 const PARADE = ['blue.stripes.star', 'orange.solid.dog', 'sky.dots.kitten', 'red.gingham.heart', 'yellow.solid.sun', 'plaid.party.none', 'green.waves.fish', 'purple.stars.moon', 'pink.dots.cupcake', 'navy.zigzag.boat', 'mint.solid.bunny'];
 
+function myTableCard() {
+  const t = state.myTable;
+  if (!t) return '';
+  return `<section class="app-card back">
+    <span class="grow"><strong>${esc(t.name)}</strong><span class="small">${esc(gameById(t.game)?.name || '')} · your seat is saved</span></span>
+    <a class="btn small" href="#/r/${esc(t.code)}">Go back in</a>
+  </section>`;
+}
+
+function installCard() {
+  if (!showInstallCard()) return '';
+  return `<section class="app-card">${brandMark}
+    <span class="grow"><strong>Get the app</strong><span class="small muted">Free, on your home screen.</span></span>
+    <a class="btn small primary" href="#/app">Get it</a>
+    <button type="button" class="shut" data-action="hide-app-card" aria-label="Hide this">×</button>
+  </section>`;
+}
+
+function appScreen() {
+  const iphone = `<h2>iPhone and iPad</h2><ol class="app-steps">
+      <li>Open <strong>${esc(location.host)}</strong> in Safari.</li>
+      <li>Tap the <strong>Share</strong> button (a square with an arrow pointing up). If you don't see it, tap <strong>•••</strong> first.</li>
+      <li>Scroll down and tap <strong>Add to Home Screen</strong>. It may be under <strong>View More</strong>.</li>
+      <li>Leave <strong>Open as Web App</strong> on if you see it, then tap <strong>Add</strong>.</li>
+    </ol>`;
+  const android = `<h2>Android</h2>${canInstallNow() ? '<button class="btn primary block" data-action="install-app">Install the app</button>' : `<ol class="app-steps">
+      <li>Open <strong>${esc(location.host)}</strong> in Chrome.</li>
+      <li>Tap the <strong>⋮</strong> menu at the top right.</li>
+      <li>Tap <strong>Add to Home screen</strong>, then <strong>Install</strong>.</li>
+    </ol>`}`;
+  return `${topbar()}
+  <main class="card stack pop" style="max-width:560px;margin:0 auto;gap:20px">
+    <h1>${isApp ? 'You have the app' : 'Get the app'}</h1>
+    <p class="muted">${isApp ? "To help someone else get it, share the steps below." : `${HUB_NAME} on your home screen, in its own full screen. It's free and updates itself.`}</p>
+    ${isAndroid ? android : isIOS ? iphone : iphone + android}
+    <p class="banner small">The app may ask for your name and look once. On iPhone, links in texts open in Safari, so to join from the app tap <strong>Join</strong> and type the code or paste the link.</p>
+    ${isApp ? '<button class="btn block" data-action="share-app">Share the app</button>' : ''}
+    <a class="linkish center" href="#/">Back</a>
+  </main>`;
+}
+
+// Tabs along the bottom, only in the installed app and never during a game.
+function appTabs() {
+  const at = state.route.name;
+  const tab = (name, href, icon, label, extra = '') => `<a href="${href}" ${extra} ${at === name ? 'aria-current="page"' : ''}>${icon}<span>${label}</span></a>`;
+  return `<nav class="app-tabs" aria-label="Main">
+    ${tab('home', '#/', icons.games, 'Games')}
+    ${tab('create', '#/new', icons.plus, 'Start', 'data-action="choose-new-game" data-game=""')}
+    ${tab('join', '#/join', icons.key, 'Join')}
+    ${tab('profile', '#/me', icons.me, 'Me')}
+  </nav>`;
+}
+
 function homeScreen() {
   const p = state.profile;
   const fresh = state.lobbies.filter(listingIsLive);
@@ -495,6 +568,7 @@ function homeScreen() {
   const cat = currentShelf(ready);
   const shown = cat === 'all' ? ready : ready.filter((g) => gameCats(g.id).includes(cat));
   return `${topbar()}
+  ${myTableCard()}${installCard()}
   <div class="home">
     <section class="hero pop">
       <div class="hero-text">
@@ -547,6 +621,8 @@ function homeScreen() {
 }
 
 const icons = {
+  games: '<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="4.5"/><g fill="currentColor" stroke="none"><circle cx="8.8" cy="8.8" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="15.2" cy="15.2" r="1.5"/></g></svg>',
+  me: '<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8.5" r="4"/><path d="M4.5 20.5c.6-4 3.6-6 7.5-6s6.9 2 7.5 6"/></svg>',
   plus: '<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>',
   key: '<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="8" cy="12" r="4"/><path d="M12 12h9M18 12v3M21 12v2"/></svg>',
   people: '<svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><circle cx="9" cy="8" r="4"/><path d="M1.5 21c0-4.4 3.4-7.5 7.5-7.5s7.5 3.1 7.5 7.5z"/><circle cx="17.5" cy="9" r="3"/><path d="M15.8 14.2c3.7-.5 6.7 2.3 6.7 6.8h-4.6c0-2.6-.8-5-2.1-6.8z"/></svg>',
@@ -683,9 +759,9 @@ function joinScreen() {
   return `${topbar()}
   <main class="card stack pop" style="max-width:480px;margin:0 auto">
     <h1>Join a table</h1>
-    <p class="muted">Type the 4-letter code from the host's screen.</p>
+    <p class="muted">Type the 4-letter code from the host's screen, or paste the link they sent.</p>
     <label class="field">Room code
-      <input type="text" id="join-code" class="code-input" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD" value="${esc(code)}">
+      <input type="text" id="join-code" class="code-input" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD" value="${esc(code)}">
     </label>
     <button class="btn primary block" data-action="join-code">Join</button>
     <a class="linkish center" href="#/">Back</a>
@@ -803,9 +879,12 @@ function render() {
   else if (!state.profile || state.route.name === 'profile') html = profileScreen();
   else if (state.route.name === 'create') html = createScreen();
   else if (state.route.name === 'join') html = joinScreen();
+  else if (state.route.name === 'app') html = appScreen();
   else if (state.route.name === 'room') html = roomScreen();
   else html = homeScreen();
   if (gen !== renderGen) return;
+  keepAwake(state.route.name === 'room' && !!state.room && !['lobby', 'over'].includes(state.room.status));
+  if (isApp && state.uid && state.profile && state.route.name !== 'room') html += appTabs();
   if (state.toast) html += `<div class="toast" role="status">${esc(state.toast)}</div>`;
 
   // Play the pop-in animation only when the screen changes, not on every live update.
@@ -840,7 +919,7 @@ function render() {
 app.addEventListener('input', (e) => {
   const el = e.target;
   if (!el.id) return;
-  if (el.id === 'join-code') el.value = el.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
+  if (el.id === 'join-code') el.value = (/#\/r\/([a-z]{4})/i.exec(el.value)?.[1] || /room code ([a-z]{4})\b/i.exec(el.value)?.[1] || el.value).toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
   state.drafts[el.id] = el.value;
 });
 
@@ -910,6 +989,14 @@ async function handle(act, el) {
       go(`/r/${code}`);
       break;
     }
+    case 'install-app': await installNow(); render(); break;
+    case 'hide-app-card': hideInstallCard(); render(); break;
+    case 'share-app': {
+      const url = `${location.origin}${location.pathname}#/app`;
+      if (navigator.share) { try { await navigator.share({ title: HUB_NAME, text: `Get ${HUB_NAME} on your phone`, url }); } catch { /* cancelled */ } break; }
+      try { await navigator.clipboard.writeText(url); toast('Link copied.'); } catch { prompt('Copy this link:', url); }
+      break;
+    }
     case 'share': share(state.roomCode); break;
     case 'copy-link':
       try { await navigator.clipboard.writeText(roomLink(state.roomCode)); toast('Link copied.'); }
@@ -949,11 +1036,12 @@ function onRoute() {
   state.route = parseRoute();
   if (state.route.name === 'room') watchRoom(state.route.code);
   else stopRoom();
-  if (state.route.name === 'home') watchLobbies();
+  if (state.route.name === 'home') { watchLobbies(); if (state.uid) findMyTable(); }
   window.scrollTo(0, 0);
   render();
 }
 window.addEventListener('hashchange', onRoute);
+watchInstall(() => render());
 
 render();
 signIn().then(async (user) => {

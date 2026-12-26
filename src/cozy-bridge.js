@@ -18,6 +18,7 @@ import { db, signIn } from './firebase.js';
 import { COLORS, colorById, colorKey, freeLook, lookFill, lookIcon, token } from './looks.js';
 import { brandMark } from './ui.js';
 import { keepUpdated } from './update.js';
+import { keepAwake } from './app-mode.js';
 
 const params = new URLSearchParams(location.search);
 const code = (params.get('t') || location.hash.replace(/^#\/?/, '') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
@@ -411,6 +412,7 @@ async function boot() {
   presence();
   autoStart();
   keepUpdated({ base: '../', safe: () => !island || ['lobby', 'over'].includes(island.phase) });
+  setInterval(() => keepAwake(!!island && !['lobby', 'over'].includes(island.phase)), 3000);
   resolveReady({
     db: { doc: makeDoc, collection: makeCollection },
     user: { id: async () => user.uid },

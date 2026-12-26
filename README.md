@@ -63,6 +63,14 @@ Needs Firebase console > Authentication > Sign-in method > Google enabled,
 and the site's domains (`myboardroom.party` and `chrissie007-a11y.github.io`) under Authentication >
 Settings > Authorized domains.
 
+## Phone app
+
+The site is also the phone app: people add it to their home screen (steps at
+`#/app`) and it opens full screen with its own icon and bottom tabs. Same code,
+same tables, updated by the same push; no app store. Code: `src/app-mode.js`
+and `app-mode.css` (install, saved table, keep the screen on), `src/sw.js` (service
+worker, stamped by `vite.config.js`), `public/manifest.webmanifest`, `public/icons/`.
+
 ## How it is hosted (free)
 
 - **Website:** GitHub Pages (free) builds and serves the site from this repo
