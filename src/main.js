@@ -16,6 +16,7 @@ import * as outfitduel from './games/outfitduel.js';
 import * as wordgrid from './games/wordgrid.js';
 import * as land from './games/land.js';
 import * as cozy from './games/cozy.js';
+import { keepUpdated } from './update.js';
 import { esc, newCode, roomLink, brandMark, gameArt } from './ui.js';
 
 export const HUB_NAME = 'My BoardRoom';
@@ -961,3 +962,6 @@ signIn().then(async (user) => {
 
 // Exposed for the game modules.
 export { push, ref, update, set, remove };
+
+// Move to a newer version of the site between games, never in the middle of one.
+keepUpdated({ base: './', safe: () => state.route.name !== 'room' || !state.room || ['lobby', 'between', 'over'].includes(state.room.status) });
