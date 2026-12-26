@@ -13,7 +13,7 @@
 
 import { ref, update, set, get, remove, push, onValue, off } from 'firebase/database';
 import { PROMPTS, ANSWERS } from './fillblank-cards.js';
-import { token, levelById, DECK_LEVELS, COLORS } from '../data.js';
+import { token, levelById, DECK_LEVELS, freeLook } from '../data.js';
 import { esc, shuffle } from '../ui.js';
 import './fillblank.css';
 
@@ -32,8 +32,7 @@ const rankOf = (level) => levelById(level).rank;
 export const JOSH = 'josh-moe';
 const joshOn = (room) => !!room.settings?.josh;
 function josh(room) {
-  const taken = new Set(Object.values(room.players || {}).map((p) => p.color));
-  const color = (COLORS.find((c) => !taken.has(c.id)) || COLORS[0]).id;
+  const color = freeLook('gold.confetti.ghost', Object.values(room.players || {}).map((p) => p.color));
   return { name: 'Josh Moe', color, joinedAt: Number.MAX_SAFE_INTEGER, online: true, bot: true };
 }
 const playerOf = (room, uid) => (uid === JOSH ? (joshOn(room) || room.scores?.[JOSH] !== undefined ? josh(room) : undefined) : room.players?.[uid]);

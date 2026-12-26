@@ -3,7 +3,7 @@
 // sage meadows, sandstone towns with terracotta roofs, pale gravel roads.
 
 import { TILES } from './landtiles.js';
-import { colorById, SYMBOL_PATHS } from '../data.js';
+import { lookFill, lookIcon } from '../data.js';
 
 const WALL = '#7a5636';
 
@@ -66,15 +66,12 @@ export const tileUse = (id, x, y, r, extra = '') =>
 
 // A pawn in the player's color, with their symbol so colors aren't the only cue.
 export function pawn(colorId, cx, cy, size = 26, extra = '') {
-  const c = colorById(colorId);
-  const sym = SYMBOL_PATHS[c.symbol] || '';
+  const icon = lookIcon(colorId);
   const s = size / 26;
-  const plaid = c.symbol === 'plaid' ? '<path d="M-6 2h12M-6 7h12M-3 -1v12M3 -1v12" stroke="#fff" stroke-width="1.2" opacity=".7"/>' : '';
   return `<g class="lt-pawn" transform="translate(${cx} ${cy}) scale(${s})" ${extra}>
     <ellipse cx="0" cy="12" rx="11" ry="3" fill="rgba(0,0,0,.22)"/>
-    <path d="M0 -13a5.2 5.2 0 0 1 3.4 9.1c3.9 1.2 7.6 4.5 8.4 9.8L12.6 12H-12.6l.8-6.1c.8-5.3 4.5-8.6 8.4-9.8A5.2 5.2 0 0 1 0-13z" fill="${c.hex}" stroke="#1d1a16" stroke-width="1.6" stroke-linejoin="round"/>
-    ${plaid}
-    ${sym ? `<svg x="-5" y="0.5" width="10" height="10" viewBox="0 0 24 24" fill="${c.ink}" style="--tok:${c.hex}">${sym}</svg>` : ''}
+    <path d="M0 -13a5.2 5.2 0 0 1 3.4 9.1c3.9 1.2 7.6 4.5 8.4 9.8L12.6 12H-12.6l.8-6.1c.8-5.3 4.5-8.6 8.4-9.8A5.2 5.2 0 0 1 0-13z" fill="${lookFill(colorId)}" stroke="#1d1a16" stroke-width="1.6" stroke-linejoin="round"/>
+    ${icon ? `<svg x="-5" y="0.5" width="10" height="10" viewBox="0 0 24 24" overflow="visible">${icon}</svg>` : ''}
   </g>`;
 }
 

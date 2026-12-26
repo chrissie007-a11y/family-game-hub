@@ -1,0 +1,13 @@
+/* Player tokens and the look picker. Used by the hub and by Cozy Isles. */
+.token { position: relative; display: inline-grid; place-items: center; flex: none; border-radius: 50%; overflow: hidden; background: var(--tok); color: var(--ink); }
+.token svg { display: block; width: 100%; height: 100%; }
+.token::after { content: ''; position: absolute; inset: 0; border-radius: 50%; pointer-events: none; box-shadow: inset 0 0 0 1px rgba(0,0,0,.14), inset 0 -2px 4px rgba(0,0,0,.14), inset 0 2px 3px rgba(255,255,255,.35); }
+.lk-tabs { display: flex; gap: 4px; padding: 4px; border-radius: 14px; background: rgba(21,22,28,.07); }
+.lk-tabs button { flex: 1; min-height: 40px; border: 0; border-radius: 11px; background: none; font: inherit; font-size: 15px; font-weight: 700; color: #4a4d5a; cursor: pointer; }
+.lk-tabs button[aria-pressed=true] { background: #fff; color: #15161c; box-shadow: 0 1px 4px rgba(21,22,28,.2); }
+.lk-panel { display: none; grid-template-columns: repeat(auto-fill, minmax(68px, 1fr)); gap: 6px; margin-top: 10px; }
+.lk-picker[data-tab=color] [data-part=color], .lk-picker[data-tab=pattern] [data-part=pattern], .lk-picker[data-tab=icon] [data-part=icon] { display: grid; }
+.lk-pick { display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 0; padding: 9px 2px 7px; border: 0; border-radius: 14px; background: none; font: inherit; font-size: 12px; line-height: 1.2; font-weight: 600; color: #5b5e6b; text-align: center; cursor: pointer; }
+.lk-pick[aria-pressed=true] { background: #fff; color: #15161c; box-shadow: 0 0 0 2px #15161c, 0 6px 14px -6px rgba(21,22,28,.35); }
+.lk-pick:disabled { opacity: .35; cursor: default; }
+.lk-pick:focus-visible, .lk-tabs button:focus-visible { outline: 2px solid #0e8a84; outline-offset: 2px; }

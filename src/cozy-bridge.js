@@ -15,6 +15,7 @@
 
 import { ref, set, get, update, remove, onValue, onDisconnect, serverTimestamp } from 'firebase/database';
 import { db, signIn } from './firebase.js';
+import { COLORS, colorById, colorKey, freeLook, lookFill, lookIcon, lookPicker } from './looks.js';
 
 const params = new URLSearchParams(location.search);
 const code = (params.get('t') || location.hash.replace(/^#\/?/, '') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
@@ -93,32 +94,63 @@ function makeRoom() {
   };
 }
 
-// Fill in the name and color from the My BoardRoom profile, so nobody types
-// them twice. The game's code is sealed in a block, so this fills the name box
-// and taps the color the way a person would, once, when the join form appears.
-const COLOR_MAP = { plaid: 'pink' };
+/* ---------- Your My BoardRoom look, on the island ---------- */
+
+// Colors as saved on islands from before looks were shared, matched to the
+// hub's colors so two players still can't end up with the same one.
+const OLD = { pink: 'plaid', brown: 'black' };
+const key = (c) => (String(c).includes('.') ? colorKey(c) : OLD[c] || c);
+let seatLook = null; // this player's look at the hub table
+const entries = {};
+const look = {
+  key,
+  mine: () => hubRoom?.players?.[me]?.color || seatLook || 'blue',
+  // What the game's drawing code needs: fill, plain color, ink, icon, name.
+  entry(id) {
+    if (!entries[id]) {
+      const c = colorById(id);
+      entries[id] = { id, c: lookFill(id), h: c.hex, f: c.ink, s: { svg: lookIcon(id) }, n: c.full };
+    }
+    return entries[id];
+  },
+  free: (want, used) => freeLook(want, used.map(key)),
+  // A pass-and-play seat: the next free color with its own icon.
+  guest(used) { const t = new Set(used.map(key)); return colorById((COLORS.find((c) => !t.has(c.id)) || COLORS[0]).id).look; },
+  picker: (cur, used) => lookPicker(String(cur).includes('.') ? cur : key(cur), used.map(key), (l) => `data-a="col" data-x="${l}"`),
+};
+// Picking a look on the island saves it for the hub too.
+function saveLook(l) {
+  if (!me || !l) return;
+  seatLook = l;
+  if (hubRoom?.players?.[me]) hubRoom.players[me].color = l;
+  update(ref(db, `rooms/${code}/players/${me}`), { color: l }).catch(() => {});
+  try {
+    const p = JSON.parse(localStorage.getItem('hub.profile') || 'null');
+    if (!p?.name) return;
+    const json = JSON.stringify({ name: p.name, color: l });
+    localStorage.setItem('hub.profile', json);
+    document.cookie = `hub_profile=${encodeURIComponent(json)}; Max-Age=${400 * 86400}; Path=/; SameSite=Lax${location.protocol === 'https:' ? '; Secure' : ''}`;
+    set(ref(db, `users/${me}/profile`), { name: p.name, color: l }).catch(() => {});
+  } catch { /* the seat still has it */ }
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest?.('.lk-pick[data-a="col"]');
+  if (b && !b.disabled) saveLook(b.dataset.x);
+}, true);
+
+// Fill in the name from the My BoardRoom profile, so nobody types it twice.
 function prefill() {
   let p = null;
   try { p = JSON.parse(localStorage.getItem('hub.profile') || 'null'); } catch { /* fine */ }
   if (!p?.name) return;
-  let named = false;
-  let colored = false;
   const tryFill = () => {
     const nm = document.getElementById('nm');
-    if (nm && !named) {
-      named = true;
-      if (!nm.value) {
-        nm.value = String(p.name).slice(0, 16);
-        nm.dispatchEvent(new Event('input', { bubbles: true }));
-      }
+    if (!nm) return;
+    if (!nm.value) {
+      nm.value = String(p.name).slice(0, 16);
+      nm.dispatchEvent(new Event('input', { bubbles: true }));
     }
-    const want = COLOR_MAP[p.color] || p.color;
-    const btn = !colored && document.querySelector(`#lbJoin [data-a="col"][data-x="${want}"]`);
-    if (btn) {
-      colored = true;
-      if (!btn.disabled && btn.getAttribute('aria-pressed') !== 'true') btn.click();
-    }
-    if (named && colored) obs.disconnect();
+    obs.disconnect();
   };
   const obs = new MutationObserver(tryFill);
   obs.observe(document.body, { childList: true, subtree: true });
@@ -356,7 +388,9 @@ async function boot() {
   const user = await signIn();
   // Only people seated at the My BoardRoom table can play its island (the
   // database rules say the same). Anyone else is sent to the table to join.
-  const seated = (await get(ref(db, `rooms/${code}/players/${user.uid}`))).exists();
+  const seatSnap = await get(ref(db, `rooms/${code}/players/${user.uid}`));
+  const seated = seatSnap.exists();
+  seatLook = seatSnap.val()?.color || null;
   if (!seated) {
     const room = (await get(ref(db, `rooms/${code}/game`))).val();
     if (room) { location.replace(`../#/r/${code}`); return; }
@@ -377,5 +411,5 @@ async function boot() {
 boot().catch((e) => { console.error('Cozy Isles could not connect', e); resolveReady(null); });
 
 // The stub in cozy/index.html waits on this.
-window.__cozyBridge = { use: async (name) => (await ready)?.[name] ?? null, code, nextHost, leave };
+window.__cozyBridge = { use: async (name) => (await ready)?.[name] ?? null, code, nextHost, leave, look };
 if (window.__cozyBridgeWaiting) window.__cozyBridgeWaiting(window.__cozyBridge);
