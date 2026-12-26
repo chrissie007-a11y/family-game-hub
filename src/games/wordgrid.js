@@ -19,6 +19,7 @@ import { ref, set, update, get, remove, onValue } from 'firebase/database';
 import { token } from '../data.js';
 import { esc } from '../ui.js';
 import { loadDict, dictReady, isWord, solve, pathFor, adjacent, dealBoard, points } from './wordgrid-dict.js';
+import { armMusic, musicOn, setMusic, drive, stopMusic, finale } from './wordgrid-music.js';
 import './wordgrid.css';
 
 export const noCardLevel = true;
@@ -55,6 +56,7 @@ function now(db) {
 export function lobbyPanel(ctx) {
   const { room, isHost } = ctx;
   loadDict().catch(() => {});
+  armMusic();
   const size = room.settings?.size || defaultSettings.size;
   const mins = room.settings?.mins || defaultSettings.mins;
   const min = minFor(room);
@@ -208,6 +210,15 @@ export function onEnter() { /* the word box handles Enter itself */ }
 
 let play = null;
 
+// One letter cube: a top, a softened edge, the front, and whichever side
+// faces the middle of the board (that's the one you'd see from above).
+const cube = (t, i, size) => {
+  const c = i % size, mid = (size - 1) / 2;
+  const side = c < mid ? 'r' : c > mid ? 'l' : '';
+  return `<div class="wg-tile" data-i="${i}" style="--i:${i};--turn:${(i * 7) % 5 - 2}"><i class="fr"></i>${side ? `<i class="sd ${side}"></i>` : ''}<i class="ed"></i><b class="tp"></b><span>${esc(t)}</span></div>`;
+};
+const speaker = (on) => `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/>${on ? '<path d="M16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"/>' : '<path d="M17 9.5l5 5M22 9.5l-5 5"/>'}</svg>`;
+
 function createPlay(ctx) {
   const { room, code, uid, db } = ctx;
   const wg = room.wg;
@@ -223,13 +234,14 @@ function createPlay(ctx) {
       <div class="wg-clock" role="timer" aria-live="off">0:00</div>
       <div class="wg-mine"><b class="wg-count">0</b><small>words</small></div>
       <div class="wg-mine"><b class="wg-pts">0</b><small>points if unique</small></div>
+      <button type="button" class="wg-sound" aria-label="Music"></button>
     </div>
     <div class="wg-word" aria-live="polite"><span class="wg-letters"></span><span class="wg-msg"></span></div>
     <div class="wg-tray">
-      <div class="wg-grid s${size}" style="--n:${size}">
-        ${board.map((t, i) => `<div class="wg-tile" data-i="${i}" style="--i:${i}"><span>${esc(t)}</span></div>`).join('')}
+      <div class="wg-stage"><div class="wg-grid s${size}" style="--n:${size}">
+        ${board.map((t, i) => cube(t, i, size)).join('')}
         <svg class="wg-path" viewBox="0 0 ${size * 100} ${size * 100}" aria-hidden="true"><polyline points=""/></svg>
-      </div>
+      </div></div>
       <div class="wg-cover" hidden></div>
     </div>
     <div class="wg-ctrls">
@@ -255,11 +267,17 @@ function createPlay(ctx) {
   let msgTimer = null;
   let flushTimer = null;
 
+  armMusic();
+  const soundBtn = $('.wg-sound');
+  const drawSound = () => { soundBtn.innerHTML = speaker(musicOn()); soundBtn.setAttribute('aria-pressed', musicOn()); soundBtn.title = musicOn() ? 'Turn music off' : 'Turn music on'; };
+  soundBtn.addEventListener('click', () => { setMusic(!musicOn()); drawSound(); });
+  drawSound();
+
   const wordOf = (p) => p.map((i) => board[i]).join('').toUpperCase();
 
   function drawPath() {
     tiles.forEach((t, i) => { t.classList.toggle('on', path.includes(i)); t.classList.toggle('last', path[path.length - 1] === i); });
-    line.setAttribute('points', path.map((i) => `${(i % size) * 100 + 50},${Math.floor(i / size) * 100 + 50}`).join(' '));
+    line.setAttribute('points', path.map((i) => { const t = tiles[i], k = (size * 100) / (grid.offsetWidth || 1); return `${(t.offsetLeft + t.offsetWidth / 2) * k},${(t.offsetTop + t.offsetHeight / 2) * k}`; }).join(' '));
     if (path.length) { $('.wg-letters').textContent = wordOf(path); $('.wg-msg').textContent = ''; node.querySelector('.wg-word').className = 'wg-word'; }
     else if (!$('.wg-msg').textContent) $('.wg-letters').textContent = '';
     $('.wg-clear').disabled = !path.length && !input.value;
@@ -336,20 +354,20 @@ function createPlay(ctx) {
 
   // Which tile is under the finger. While dragging, only count the middle of
   // a tile, so cutting a corner on a diagonal doesn't grab a neighbor.
+  // The cubes stand up off the board, so measure where their tops really are.
+  let tops = [];
+  function measure() {
+    tops = tiles.map((t) => { const r = t.querySelector('.tp').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width }; });
+  }
   function cellAt(x, y, strict) {
-    const r = grid.getBoundingClientRect();
-    const cw = r.width / size, ch = r.height / size;
-    const c = Math.floor((x - r.left) / cw), rr = Math.floor((y - r.top) / ch);
-    if (c < 0 || c >= size || rr < 0 || rr >= size) return null;
-    if (strict) {
-      const dx = x - (r.left + (c + 0.5) * cw), dy = y - (r.top + (rr + 0.5) * ch);
-      if (Math.hypot(dx, dy) > cw * 0.4) return null;
-    }
-    return rr * size + c;
+    let best = null, near = Infinity;
+    tops.forEach((c, i) => { const d = Math.hypot(x - c.x, y - c.y); if (d < near) { near = d; best = i; } });
+    return best != null && near <= tops[best].w * (strict ? 0.46 : 0.75) ? best : null;
   }
 
   function onDown(e) {
     if (over || e.button > 0) return;
+    measure();
     const i = cellAt(e.clientX, e.clientY, false);
     if (i == null) return;
     e.preventDefault();
@@ -423,13 +441,17 @@ function createPlay(ctx) {
       clockEl.textContent = fmt(wg.endsAt - wg.startsAt);
       return;
     }
-    if (grid.classList.contains('hidden')) { grid.classList.remove('hidden'); grid.classList.add('deal'); cover.hidden = true; }
+    if (grid.classList.contains('hidden')) { grid.classList.remove('hidden'); grid.classList.add('deal'); cover.hidden = true;
+      // Redraws put the board back on the page, which would replay the deal.
+      setTimeout(() => grid.classList.remove('deal'), 1500); }
     const cur = latest?.room?.wg;
     const left = (cur && latest.code === code && cur.n === n ? cur.endsAt : wg.endsAt) - t;
     clockEl.textContent = fmt(Math.max(0, left));
     clockEl.classList.toggle('low', left <= 15000);
+    if (node.isConnected) drive(left, wg.endsAt - wg.startsAt); else stopMusic();
     if (left <= 0 && !over) {
       over = true;
+      finale();
       path = []; drawPath();
       input.blur(); input.disabled = true;
       cover.hidden = false;
@@ -451,6 +473,7 @@ function createPlay(ctx) {
     input,
     destroy() {
       clearInterval(clockTimer);
+      stopMusic();
       clearTimeout(msgTimer);
       clearTimeout(flashTimer);
       if (flushTimer) flush();
