@@ -10,6 +10,7 @@ import oceanLife from './ocean-life.js';
 import winter from './winter.js';
 import space from './space.js';
 import gameNight from './game-night.js';
+import worldLandmarks from './world-landmarks.js';
 
 export const PACKS = [
   desserts,
@@ -19,4 +20,5 @@ export const PACKS = [
   winter,
   space,
   gameNight,
+  worldLandmarks,
 ];
