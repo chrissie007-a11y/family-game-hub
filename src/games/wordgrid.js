@@ -1,12 +1,15 @@
 // Word Grid. A grid of letter tiles; everyone hunts for words at the same
 // time before the clock runs out. Words are chains of touching tiles (side
 // or corner), each tile used once per word. Drag across the tiles, tap them
-// one by one, or type the word. A word that someone else also found scores
-// nothing, so the long, odd words win.
+// one by one, or type the word. The host picks how shared words score: nothing
+// (classic), or 1 point each whatever their length.
+// Colors: green = counted, red = not a real word, amber = anything else
+// (too short, already found, not on the board). Blue = still tracing.
 //
 // Data:
-//   rooms/<code>/wg       host only: { n, size, min, board, startsAt, endsAt,
+//   rooms/<code>/wg       host only: { n, size, min, shared, board, startsAt, endsAt,
 //                          phase: 'play' | 'scored', total, best, res, totals }
+//     res[uid].w is 'word:points' or, for a shared word, 'word:points:s'
 //   private/<code>/guesses/<uid>  each player's words so far: { n, w: 'cat dog' }
 //                          (existing rule: player writes, host reads).
 // The host's phone scores the round a moment after the clock ends.
@@ -33,6 +36,8 @@ const minFor = (room) => {
   if (pick === 3 || pick === 4) return pick;
   return (room.settings?.size || defaultSettings.size) === 5 ? 4 : 3;
 };
+// What a word is worth when more than one player found it: 0 (classic) or 1.
+const sharedFor = (room) => (Number(room.settings?.shared) === 1 ? 1 : 0);
 const COUNT_IN = 3000;
 const GRACE = 2500; // after the clock, wait for the last words to arrive
 
@@ -53,9 +58,10 @@ export function lobbyPanel(ctx) {
   const size = room.settings?.size || defaultSettings.size;
   const mins = room.settings?.mins || defaultSettings.mins;
   const min = minFor(room);
+  const shared = sharedFor(room);
   return `
     <h2>Word Grid</h2>
-    <p class="muted">Everyone gets the same grid of letters and the same clock. Find words by chaining tiles that touch, side or corner, using each tile once. Drag across the tiles, tap them one at a time, or just type. A word someone else also found doesn't count, so hunt for the long, odd ones.</p>
+    <p class="muted">Everyone gets the same grid of letters and the same clock. Find words by chaining tiles that touch, side or corner, using each tile once. Drag across the tiles, tap them one at a time, or just type. ${shared ? 'A word someone else also found is worth just 1 point, however long it is' : "A word someone else also found doesn't count"}, so hunt for the long, odd ones.</p>
     <div class="wg-points" aria-label="Points by word length">
       <span><b>1</b>${min === 3 ? '3 or 4' : '4'} letters</span><span><b>2</b>5 letters</span><span><b>3</b>6 letters</span><span><b>5</b>7 letters</span><span><b>11</b>8 or more</span>
     </div>
@@ -66,9 +72,12 @@ export function lobbyPanel(ctx) {
     <div class="stack" style="gap:8px"><strong>Shortest word</strong>
       <div class="row" style="gap:6px">${[3, 4].map((n) => `<button type="button" class="chip" data-action="wg-minlen" data-n="${n}" aria-pressed="${n === min}" style="padding:6px 14px">${n} letters</button>`).join('')}</div>
       <p class="small muted">Words of ${min} letters or more count.</p></div>
+    <div class="stack" style="gap:8px"><strong>Words more than one player finds</strong>
+      <div class="row" style="gap:6px">${[[0, 'No points (classic)'], [1, '1 point each']].map(([n, l]) => `<button type="button" class="chip" data-action="wg-shared" data-n="${n}" aria-pressed="${n === shared}" style="padding:6px 14px">${l}</button>`).join('')}</div>
+      <p class="small muted">${shared ? 'Everyone who found a shared word gets 1 point, no matter how long it is.' : 'Shared words are struck out and score nothing.'}</p></div>
     <div class="stack" style="gap:8px"><strong>Time each round</strong>
       <div class="row" style="gap:6px">${ROUND_MINS.map((n) => `<button type="button" class="chip" data-action="wg-mins" data-n="${n}" aria-pressed="${n === mins}" style="padding:6px 14px">${minsLabel(n)}</button>`).join('')}</div></div>`
-    : `<p><strong>${size === 5 ? '5 × 5 big board' : '4 × 4 board'}, words of ${min} letters or more.</strong> ${minsLabel(mins)} a round.</p>`}
+    : `<p><strong>${size === 5 ? '5 × 5 big board' : '4 × 4 board'}, words of ${min} letters or more.</strong> ${minsLabel(mins)} a round. ${shared ? 'Shared words score 1 point each.' : 'Shared words score nothing.'}</p>`}
     <p class="small muted">Words are checked against ENABLE, the free word list that word games use in place of the official Scrabble dictionary.</p>`;
 }
 
@@ -87,7 +96,7 @@ async function newRound(ctx, keepTotals) {
   await update(ref(db, `rooms/${code}`), {
     status: 'play', gameAt: Date.now(),
     wg: {
-      n, size, min, board, total: words.size,
+      n, size, min, shared: sharedFor(room), board, total: words.size,
       startsAt: t + COUNT_IN, endsAt: t + COUNT_IN + mins * 60000,
       phase: 'play', totals: keepTotals ? room.wg?.totals || null : null,
     },
@@ -142,9 +151,10 @@ async function scoreRound() {
     for (const [u, l] of Object.entries(lists)) {
       let p = 0;
       const parts = l.sort((a, b) => b.length - a.length || a.localeCompare(b)).map((w) => {
-        const pts = count.get(w) > 1 ? 0 : points(w);
+        const dup = count.get(w) > 1;
+        const pts = dup ? (wg.shared || 0) : points(w);
         p += pts;
-        return `${w}:${pts}`;
+        return `${w}:${pts}${dup ? ':s' : ''}`;
       });
       res[u] = { w: parts.join(' '), p, n: l.length };
       totals[u] = (totals[u] || 0) + p;
@@ -171,6 +181,7 @@ export async function handle(act, el, ctx) {
     case 'wg-size': await update(ref(db, `rooms/${code}/settings`), { size: Number(el.dataset.n) }); break;
     case 'wg-mins': await update(ref(db, `rooms/${code}/settings`), { mins: Number(el.dataset.n) }); break;
     case 'wg-minlen': await update(ref(db, `rooms/${code}/settings`), { minLen: Number(el.dataset.n) }); break;
+    case 'wg-shared': await update(ref(db, `rooms/${code}/settings`), { shared: Number(el.dataset.n) }); break;
     case 'wg-next':
       if (ctx.isHost && room.wg?.phase === 'scored') {
         el.disabled = true;
@@ -280,17 +291,28 @@ function createPlay(ctx) {
     return set(ref(db, `private/${code}/guesses/${uid}`), { n, w: found.join(' ') }).catch((e) => console.warn('save words', e));
   }
 
+  // Light up the tiles of a word that was just entered.
+  let flashTimer = null;
+  function clearFlash() { clearTimeout(flashTimer); tiles.forEach((t) => t.classList.remove('good', 'bad', 'meh')); }
+  function flash(p, kind) {
+    clearFlash();
+    if (!p) return;
+    p.forEach((i) => tiles[i].classList.add(kind));
+    flashTimer = setTimeout(clearFlash, 650);
+  }
+
   function tryWord(word, p) {
     const w = word.toLowerCase();
     if (over) return;
-    if (w.length < min) return say(`Words need ${min} letters or more`, 'bad', word);
-    if (found.includes(w)) return say('You already have that one', 'meh', word);
-    if (!dictReady()) return say('Still loading the word list…', 'meh', word);
-    if (!isWord(w)) return say('Not in the word list', 'bad', word);
+    const tell = (text, kind) => { say(text, kind, word); flash(p, kind); };
+    if (found.includes(w)) return tell('You already have that one', 'meh');
+    if (!dictReady()) return tell('Still loading the word list…', 'meh');
+    // The list starts at 3 letters, so shorter ones can't be called wrong.
+    if (w.length >= 3 && !isWord(w)) return tell('Not a word', 'bad');
+    if (w.length < min) return tell(`Words need ${min} letters or more`, 'meh');
     found.push(w);
     try { localStorage.setItem(storeKey, JSON.stringify(found)); } catch {}
-    say(`+${points(w)}`, 'good', word);
-    if (p) { p.forEach((i) => tiles[i].classList.add('hit')); setTimeout(() => tiles.forEach((t) => t.classList.remove('hit')), 450); }
+    tell(`+${points(w)}`, 'good');
     drawList();
     if (!flushTimer) flushTimer = setTimeout(flush, 800);
   }
@@ -308,7 +330,7 @@ function createPlay(ctx) {
     if (!word) { drawPath(); return; }
     const p = pathFor(word, board, size);
     path = []; tapMode = false; drawPath();
-    if (!p) return say('Not on the board', 'bad', word);
+    if (!p) { clearFlash(); return say('Not on the board', 'meh', word); }
     tryWord(word, p);
   }
 
@@ -331,6 +353,7 @@ function createPlay(ctx) {
     const i = cellAt(e.clientX, e.clientY, false);
     if (i == null) return;
     e.preventDefault();
+    clearFlash();
     input.value = '';
     dragging = true; moved = false; pendingSubmit = false;
     const last = path[path.length - 1];
@@ -380,7 +403,7 @@ function createPlay(ctx) {
     path = (v && pathFor(v, board, size)) || [];
     tapMode = false;
     drawPath();
-    if (v && !path.length) { $('.wg-letters').textContent = v; $('.wg-msg').textContent = 'not on the board'; node.querySelector('.wg-word').className = 'wg-word bad soft'; }
+    if (v && !path.length) { $('.wg-letters').textContent = v; $('.wg-msg').textContent = 'not on the board'; node.querySelector('.wg-word').className = 'wg-word soft'; }
   });
   // On a laptop, start typing anywhere and the letters go in the word box.
   const onKey = (e) => {
@@ -429,6 +452,7 @@ function createPlay(ctx) {
     destroy() {
       clearInterval(clockTimer);
       clearTimeout(msgTimer);
+      clearTimeout(flashTimer);
       if (flushTimer) flush();
       window.removeEventListener('keydown', onKey);
       onUp();
@@ -499,7 +523,8 @@ function playScreen(ctx) {
         ${standingsList(ctx, 'Scores so far')}
         <div class="wg-panel wg-how"><h2>How to play</h2>
           <p>Drag across touching tiles, side or corner, and let go. Or tap tiles one by one and tap the last one again. On a keyboard, just type and press Enter.</p>
-          <p>Each tile once per word. Words of ${ctx.room.wg.min} letters or more. Words someone else also finds score nothing.</p>
+          <p>Each tile once per word. Words of ${ctx.room.wg.min} letters or more. ${ctx.room.wg.shared ? 'Words someone else also finds score 1 point, whatever their length.' : 'Words someone else also finds score nothing.'}</p>
+          <p><b class="wg-key good">Green</b> is a real word. <b class="wg-key bad">Red</b> isn't a word.</p>
         </div>
       </aside>
     </div>
@@ -522,11 +547,11 @@ function resultsScreen(ctx) {
           const words = r.w ? r.w.split(' ').map((s) => s.split(':')) : [];
           return `<div class="wg-res ${u === uid ? 'me' : ''}">
             <div class="wg-res-head">${token(p.color, 34)}<b class="grow">${esc(p.name)}${u === uid ? ' (you)' : ''}</b><span class="wg-res-pts">${r.p}<small> pts</small></span></div>
-            ${words.length ? `<ul class="wg-chips">${words.map(([w, pts]) => `<li class="${pts === '0' ? 'dup' : ''}" title="${pts === '0' ? 'Someone else found this too' : `${pts} point${pts === '1' ? '' : 's'}`}">${esc(w.toUpperCase())}${pts === '0' ? '' : `<em>${pts}</em>`}</li>`).join('')}</ul>`
+            ${words.length ? `<ul class="wg-chips">${words.map(([w, pts, s]) => `<li class="${pts === '0' ? 'dup' : s ? 'shared' : ''}" title="${pts === '0' || s ? 'Someone else found this too' : `${pts} point${pts === '1' ? '' : 's'}`}">${esc(w.toUpperCase())}${pts === '0' ? '' : `<em>${pts}</em>`}</li>`).join('')}</ul>`
               : '<p class="small muted">No words this round.</p>'}
           </div>`;
         }).join('')}</div>
-        <p class="small muted wg-legend"><span class="wg-dupkey">STRUCK</span> words were found by more than one player, so they score nothing.</p>
+        <p class="small muted wg-legend">${wg.shared ? '<span class="wg-sharedkey">DASHED</span> words were found by more than one player, so they score 1 point each.' : '<span class="wg-dupkey">STRUCK</span> words were found by more than one player, so they score nothing.'}</p>
         ${wg.best?.length ? `<div class="wg-panel"><h2>Nobody found</h2>
           <p class="small muted">This board had ${wg.total} words. You found ${wg.found || 0} between you. The longest ones nobody spotted:</p>
           <ul class="wg-chips best">${wg.best.map((w) => `<li>${esc(w.toUpperCase())}<em>${points(w)}</em></li>`).join('')}</ul></div>` : ''}
