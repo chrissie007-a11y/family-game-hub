@@ -112,8 +112,9 @@
 .wg-res { background: var(--surface); border-radius: var(--radius); padding: 14px 16px; box-shadow: var(--ring), var(--lift); }
 .wg-res.me { box-shadow: 0 0 0 2px var(--teal), var(--lift); }
 .wg-res-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
-.wg-res-head .grow { flex: 1; }
-.wg-res-pts { font: 600 26px/1 'Fraunces', Georgia, serif; }
+.wg-res-head .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.wg-res-n { flex: none; padding: 4px 11px; border-radius: 999px; background: var(--teal-soft); color: #0a6b65; font-size: 14px; font-weight: 700; white-space: nowrap; }
+.wg-res-pts { flex: none; white-space: nowrap; font: 600 26px/1 'Fraunces', Georgia, serif; }
 .wg-res-pts small { font: 600 13px 'Plus Jakarta Sans', sans-serif; color: var(--muted); }
 .wg-chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
 .wg-chips li { display: inline-flex; align-items: center; gap: 6px; padding: 4px 5px 4px 10px; border-radius: 999px; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--hair); font-size: 13px; font-weight: 700; letter-spacing: .04em; }
