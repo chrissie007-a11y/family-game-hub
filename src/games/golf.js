@@ -13,7 +13,7 @@ import { ref, update, set, onValue } from 'firebase/database';
 import { token, lookBall } from '../data.js';
 import { esc, shuffle } from '../ui.js';
 import { HOLES, holeById } from './golf/holes.js';
-import { compile, step, onFloor, DT, MAX_SPEED } from './golf/sim.js';
+import { compile, step, onFloor, DT, reachFor, speedFor } from './golf/sim.js';
 import { sfx, soundOn, setSound, wakeSound } from './golf/sound.js';
 import garden from './golf/looks/garden.jpg';
 import pirate from './golf/looks/pirate.jpg';
@@ -143,7 +143,7 @@ function createPlay() {
   let hole = null, c = null, key = '';           // the hole being played
   let me = null;                                 // { x, y, k, mode, b, t0, i, from }
   const others = new Map();                      // uid -> { x, y, shot, b, t0, i, out }
-  const cam = { x: 0, y: 0, h: 0, yaw: 0, want: 0, turn: 0, pitch: 0.52, dist: 3.35, over: false, mix: 0, intro: 0 };
+  const cam = { x: 0, y: 0, h: 0, yaw: 0, want: 0, turn: 0, pitch: 0.52, dist: 2.9, over: false, mix: 0, intro: 0 };
   let drag = null; const fingers = new Map(); let pinch = 0;
 
   const myDone = () => { const d = latest.room.done?.[latest.uid]; return d && d.g === latest.room.gameAt ? d : null; };
@@ -176,7 +176,7 @@ function createPlay() {
     const d = myDone(), same = d && d.n === g.n;
     me = { x: same ? d.x : c.start[0], y: same ? d.y : c.start[1], k: same ? d.k : 0, mode: scoresOf(room, uid)[g.n] != null ? 'done' : 'idle', b: null };
     scene.ball(uid, lookBall(room.players?.[uid]?.color), '', true); scene.moveBall(uid, me.x, me.y); scene.showBall(uid, me.mode !== 'done');
-    cam.want = cam.yaw = facing(me.x, me.y); cam.turn = 0; cam.over = false; cam.mix = 0; cam.x = me.x; cam.y = me.y; cam.h = c.h(me.x, me.y); cam.pitch = 0.52; cam.dist = 3.35;
+    cam.want = cam.yaw = facing(me.x, me.y); cam.turn = 0; cam.over = false; cam.mix = 0; cam.x = me.x; cam.y = me.y; cam.h = c.h(me.x, me.y); cam.pitch = 0.52; cam.dist = 2.9;
     cam.intro = me.k || me.mode === 'done' || matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1;
     $('.gf-hole strong').textContent = `Hole ${g.n + 1} of ${holesOf(g).length}`; $('.gf-hole span').textContent = `${hole.name} · Par ${hole.par}`;
     node.dataset.phase = 'play'; strokes(); $('.gf-view').setAttribute('aria-pressed', 'false');
@@ -189,7 +189,7 @@ function createPlay() {
     if (sunk) { sfx(k === 1 ? 'ace' : 'sink'); scene.burst(c.cup[0], c.cup[1], c.h(...c.cup) + 0.1, k === 1 ? ['#ffd23f', '#ff5d8f', '#24e0ff', '#7dff5c', '#fff'] : ['#ffd23f', '#fff', '#7fe0d8'], k === 1 ? 160 : 70, k === 1 ? 5 : 3.4); }
   }
   function putt(dir, power) {
-    const v = 0.35 + (MAX_SPEED - 0.35) * power ** 1.25;
+    const v = speedFor(power);
     me.k += 1; me.from = [me.x, me.y]; me.t0 = now() / 1000; me.i = 0; me.b = { x: me.x, y: me.y, vx: dir[0] * v, vy: dir[1] * v }; me.mode = 'roll';
     save({ shot: { x: +me.x.toFixed(4), y: +me.y.toFixed(4), vx: +me.b.vx.toFixed(4), vy: +me.b.vy.toFixed(4), t: Math.round(me.t0 * 1000) } });
     me.t0 = Math.round(me.t0 * 1000) / 1000; sfx('putt', power); strokes(); cam.over = false; $('.gf-view').setAttribute('aria-pressed', 'false');
@@ -279,14 +279,19 @@ function createPlay() {
     scene.resize(stage.clientWidth, stage.clientHeight); scene.pace(ts);
     mine(); theirs(); camera(dt);
     const idle = me.mode === 'idle' && !cam.intro && !cam.over && latest.room.golf.phase === 'play', halo = scene.aim.halo; halo.visible = idle; if (idle) { halo.position.set(me.x, c.h(me.x, me.y) + 0.015, -me.y); halo.scale.setScalar(1 + 0.08 * Math.sin(ts / 260)); }
-    if (drag?.aim && idle) scene.drawAim(me, drag.dir, drag.power); else scene.aim.g.visible = false;
+    if (drag?.aim && idle) scene.drawAim(me, drag.dir, drag.power, reachFor(drag.power)); else scene.aim.g.visible = false;
     scene.frame((now() / 1000) % 3600, dt, me.mode === 'done' ? null : me); hud();
   }
   // Keeps the game moving even when nothing new arrives.
   const beat = setInterval(() => { if (latest?.isHost && latest.room?.status === 'play') hostTick(latest); }, 500);
 
   /* Fingers and mouse */
-  const pullMax = () => Math.min(230, Math.max(130, stage.clientHeight * 0.27));
+  // How far to pull for full strength: the same on every phone, and shorter
+  // only when a phone is held sideways and there's less room.
+  const pullMax = () => (window.innerHeight < 560 ? 125 : 190);
+  // Lifting a finger often drags it a few pixels. If the pull only moved a hair
+  // in the last moment, use where it was held, not where it slipped to.
+  const held = (d, t) => { const then = [...d.trail].reverse().find((s) => t - s.t > 110) || d.trail[0]; return then && Math.hypot(then.px - d.px, then.py - d.py) <= 16 ? then : d; };
   stage.addEventListener('pointerdown', (e) => {
     wakeSound(); $('.gf-menu').hidden = true; if (!scene || !me) return; e.preventDefault();
     if (cam.intro) { cam.intro = 0; return; }
@@ -294,21 +299,23 @@ function createPlay() {
     if (fingers.size === 2) { const [a, b] = [...fingers.values()]; pinch = Math.hypot(a[0] - b[0], a[1] - b[1]); drag = null; $('.gf-power').hidden = true; return; }
     const r = stage.getBoundingClientRect(), [px, py] = scene.project(me.x, me.y, c.h(me.x, me.y)), bx = r.left + ((px + 1) / 2) * r.width, by = r.top + ((1 - py) / 2) * r.height;
     const aim = me.mode === 'idle' && !cam.over && latest.room.golf.phase === 'play' && Math.hypot(e.clientX - bx, e.clientY - by) < 95;
-    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, aim, power: 0, dir: [0, 1] };
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, aim, power: 0, dir: [0, 1], px: 0, py: 0, trail: [], max: pullMax() };
+    if (aim) { cam.want = cam.yaw; } // hold the view still while aiming
   });
   const move = (e) => {
     if (!fingers.has(e.pointerId)) return; fingers.set(e.pointerId, [e.clientX, e.clientY]);
-    if (fingers.size === 2) { const [a, b] = [...fingers.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); cam.dist = Math.max(2, Math.min(9, (cam.dist * pinch) / d)); pinch = d; return; }
+    if (fingers.size === 2) { const [a, b] = [...fingers.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); cam.dist = Math.max(1.6, Math.min(9, (cam.dist * pinch) / d)); pinch = d; return; }
     if (!drag || drag.id !== e.pointerId) return;
     if (drag.aim) {
-      const dx = e.clientX - drag.x, dy = e.clientY - drag.y, l = Math.hypot(dx, dy), yaw = cam.yaw + cam.turn; drag.power = Math.max(0, Math.min(1, (l - 10) / pullMax()));
+      const dx = e.clientX - drag.x, dy = e.clientY - drag.y, l = Math.hypot(dx, dy), yaw = cam.yaw + cam.turn; drag.power = Math.max(0, Math.min(1, (l - 10) / drag.max)); drag.px = dx; drag.py = dy;
       if (l > 4) { const f = dy / l, s = -dx / l, X = Math.sin(yaw) * f + Math.cos(yaw) * s, Y = Math.cos(yaw) * f - Math.sin(yaw) * s; drag.dir = [X, Y]; }
+      drag.trail.push({ t: e.timeStamp, power: drag.power, dir: drag.dir, px: dx, py: dy }); if (drag.trail.length > 40) drag.trail.shift();
       const bar = $('.gf-power'); bar.hidden = drag.power <= 0; bar.firstElementChild.style.height = `${drag.power * 100}%`; bar.style.setProperty('--hue', String(120 * (1 - drag.power)));
     } else { cam.turn += (e.clientX - drag.lx) * 0.0055; cam.pitch = Math.max(0.16, Math.min(1.35, cam.pitch + (e.clientY - drag.ly) * 0.004)); drag.lx = e.clientX; drag.ly = e.clientY; }
   };
-  const lift = (e) => { if (!fingers.delete(e.pointerId)) return; const d = drag; if (!d || d.id !== e.pointerId) return; drag = null; $('.gf-power').hidden = true; if (e.type === 'pointerup' && d.aim && d.power > 0.03 && me.mode === 'idle' && latest.room.golf.phase === 'play') putt(d.dir, d.power); };
+  const lift = (e) => { if (!fingers.delete(e.pointerId)) return; const d = drag; if (!d || d.id !== e.pointerId) return; drag = null; $('.gf-power').hidden = true; if (e.type === 'pointerup' && d.aim && d.power > 0.03 && me.mode === 'idle' && latest.room.golf.phase === 'play') { const h = held(d, e.timeStamp); if (h.power > 0.03) putt(h.dir, h.power); } };
   window.addEventListener('pointermove', move); window.addEventListener('pointerup', lift); window.addEventListener('pointercancel', lift);
-  stage.addEventListener('wheel', (e) => { e.preventDefault(); cam.dist = Math.max(2, Math.min(9, cam.dist * (1 + e.deltaY * 0.001))); }, { passive: false });
+  stage.addEventListener('wheel', (e) => { e.preventDefault(); cam.dist = Math.max(1.6, Math.min(9, cam.dist * (1 + e.deltaY * 0.001))); }, { passive: false });
   const drawSound = () => { $('[data-g=sound]').textContent = soundOn() ? 'Turn sound off' : 'Turn sound on'; }; drawSound();
   node.addEventListener('click', (e) => {
     const b = e.target.closest('[data-g]'); if (!b) return; const menu = $('.gf-menu'), act = b.dataset.g;

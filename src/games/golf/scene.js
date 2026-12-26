@@ -392,14 +392,19 @@ export class GolfScene {
   showBall(id, on) { const b = this.balls.get(id); if (b) { b.o.visible = on; if (b.tag) b.tag.visible = on; } }
   makeAim() {
     const g = new THREE.Group(), geo = new THREE.CircleGeometry(0.05, 14), dots = []; geo.rotateX(-Math.PI / 2);
-    for (let i = 0; i < 16; i++) { const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: '#fff', transparent: true, depthTest: false, opacity: 1 - i * 0.045 })); m.renderOrder = 5; dots.push(m); g.add(m); }
-    const halo = new THREE.Mesh(new THREE.RingGeometry(0.17, 0.21, 34).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#fff', transparent: true, opacity: 0.85, depthTest: false })); halo.renderOrder = 5;
-    g.visible = false; this.world.add(g, halo); halo.visible = false; return { g, dots, halo };
+    for (let i = 0; i < 32; i++) { const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: '#fff', transparent: true, depthTest: false, opacity: 0.95 })); m.renderOrder = 5; dots.push(m); g.add(m); }
+    const halo = new THREE.Mesh(new THREE.RingGeometry(0.125, 0.155, 34).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#fff', transparent: true, opacity: 0.85, depthTest: false })); halo.renderOrder = 5;
+    const end = new THREE.Mesh(new THREE.RingGeometry(0.07, 0.1, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#fff', transparent: true, depthTest: false })); end.renderOrder = 5; g.add(end);
+    g.visible = false; this.world.add(g, halo); halo.visible = false; return { g, dots, halo, end };
   }
-  drawAim(ball, dir, power) {
-    const { g, dots } = this.aim; g.visible = power > 0; if (!g.visible) return;
-    const color = new THREE.Color().setHSL(0.33 * (1 - power), 0.95, 0.56), gap = 0.12 + power * 0.2;
-    dots.forEach((d, i) => { const x = ball.x + dir[0] * (0.24 + i * gap), y = ball.y + dir[1] * (0.24 + i * gap); d.visible = onFloor(this.c, x, y); d.position.set(x, this.c.h(x, y) + 0.02, -y); d.material.color.copy(color); d.scale.setScalar(1.15 - i * 0.045); });
+  // The dots run exactly as far as this shot rolls on flat turf, ending in a
+  // ring, and stop early at a wall. Hills, sand and ice change the real roll.
+  drawAim(ball, dir, power, reach) {
+    const { g, dots, end } = this.aim; g.visible = power > 0; if (!g.visible) return;
+    const color = new THREE.Color().setHSL(0.33 * (1 - power), 0.95, 0.56), gap = Math.max(0.17, reach / 32); let open = true;
+    const spot = (d) => [ball.x + dir[0] * d, ball.y + dir[1] * d];
+    dots.forEach((d, i) => { const far = (i + 1) * gap, [x, y] = spot(far); open = open && onFloor(this.c, x, y); d.visible = open && far > 0.16 && far < reach - 0.08; if (!d.visible) return; d.position.set(x, this.c.h(x, y) + 0.02, -y); d.material.color.copy(color); d.scale.setScalar(0.62 + 0.16 * Math.min(3, far / 3)); });
+    const [ex, ey] = spot(reach); end.visible = open && onFloor(this.c, ex, ey); if (end.visible) { end.position.set(ex, this.c.h(ex, ey) + 0.02, -ey); end.material.color.copy(color); }
   }
   // A bit of confetti or splash where something happened.
   burst(x, y, h, colors, n = 60, up = 3.2) {

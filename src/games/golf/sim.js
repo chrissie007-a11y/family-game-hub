@@ -5,13 +5,21 @@
 // Moving things depend only on the time given, so every phone that is told
 // "this player hit from here, this hard, at this moment" sees the same shot.
 
-export const R = 0.11;      // ball radius
-export const CUP = 0.2;     // cup radius
+// A real ball is 1.68 in across and a real cup 4.25 in: the same 2.5 to 1 here.
+export const R = 0.075;     // ball radius
+export const CUP = 0.19;    // cup radius
 export const DT = 1 / 240;
 export const MAX_SPEED = 9.5;
 export const CURB = 0.18;   // curb width
 const G = 6;
 const GROUND = { turf: [1.05, 0.22], sand: [5.5, 0.9], ice: [0.2, 0.05], wood: [0.9, 0.2] };
+
+// The strength meter. `reach` is how far a ball hit at speed v rolls on flat
+// turf, and `speedFor` turns the meter (0 to 1) into a speed so that the
+// distance grows smoothly: 10% about 0.5 m, 50% about 6 m, 100% about 19 m.
+export const reach = (v) => { const [mu, k] = GROUND.turf; return v / k - (mu / (k * k)) * Math.log(1 + (k * v) / mu); };
+export const reachFor = (p) => reach(MAX_SPEED) * p ** 1.6;
+export function speedFor(p) { const want = reachFor(p); let lo = 0, hi = MAX_SPEED; for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (reach(m) < want) lo = m; else hi = m; } return hi; }
 
 export const inPoly = (p, x, y) => {
   let c = false;
