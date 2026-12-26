@@ -569,7 +569,7 @@ function resultsScreen(ctx) {
         <div class="wg-results">${rows.map(({ u, p, r }) => {
           const words = r.w ? r.w.split(' ').map((s) => s.split(':')) : [];
           return `<div class="wg-res ${u === uid ? 'me' : ''}">
-            <div class="wg-res-head">${token(p.color, 34)}<b class="grow">${esc(p.name)}${u === uid ? ' (you)' : ''}</b><span class="wg-res-pts">${r.p}<small> pts</small></span></div>
+            <div class="wg-res-head">${token(p.color, 34)}<b class="grow">${esc(p.name)}${u === uid ? ' (you)' : ''}</b><span class="wg-res-n">${words.length} word${words.length === 1 ? '' : 's'}</span><span class="wg-res-pts">${r.p}<small> pts</small></span></div>
             ${words.length ? `<ul class="wg-chips">${words.map(([w, pts, s]) => `<li class="${pts === '0' ? 'dup' : s ? 'shared' : ''}" title="${pts === '0' || s ? 'Someone else found this too' : `${pts} point${pts === '1' ? '' : 's'}`}">${esc(w.toUpperCase())}${pts === '0' ? '' : `<em>${pts}</em>`}</li>`).join('')}</ul>`
               : '<p class="small muted">No words this round.</p>'}
           </div>`;
