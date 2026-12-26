@@ -1,0 +1,77 @@
+/* Mini Golf: the course fills the screen, with small panels on top. */
+html.gf-on, html.gf-on body { overflow: hidden; overscroll-behavior: none; }
+.gf { position: fixed; inset: 0; z-index: 40; background: #101a16; color: #fff; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; }
+.gf-stage { position: absolute; inset: 0; touch-action: none; cursor: grab; }
+.gf-stage canvas { display: block; width: 100%; height: 100%; }
+.gf-load { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; font: 600 22px 'Fraunces', Georgia, serif; }
+.gf-top { position: absolute; left: 12px; right: 12px; top: max(12px, env(safe-area-inset-top)); display: flex; align-items: flex-start; gap: 10px; pointer-events: none; }
+.gf-top > * { pointer-events: auto; }
+.gf-btn, .gf-hole, .gf-count, .gf-side > div, .gf-menu { background: rgba(16, 20, 26, .62); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); box-shadow: inset 0 0 0 1px rgba(255,255,255,.14); }
+.gf-btn { flex: none; min-width: 46px; min-height: 46px; display: grid; place-items: center; border: 0; border-radius: 14px; color: #fff; font: 600 15px 'Plus Jakarta Sans', sans-serif; cursor: pointer; }
+.gf-btn:focus-visible, .gf-menu button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.gf-hole { flex: 1; min-width: 0; min-height: 46px; padding: 5px 14px; border-radius: 14px; display: flex; flex-direction: column; justify-content: center; line-height: 1.25; pointer-events: none; }
+.gf-hole strong { font-size: 15px; }
+.gf-hole span { font-size: 13.5px; opacity: .88; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gf-count { flex: none; min-width: 58px; min-height: 46px; padding: 3px 10px; border-radius: 14px; text-align: center; line-height: 1.05; pointer-events: none; }
+.gf-count b { display: block; font: 600 24px 'Fraunces', Georgia, serif; }
+.gf-count small { font-size: 11.5px; opacity: .85; }
+.gf-menu { position: absolute; left: 12px; top: calc(max(12px, env(safe-area-inset-top)) + 54px); z-index: 4; padding: 6px; border-radius: 16px; background: rgba(16, 20, 26, .9); }
+.gf-menu:not([hidden]) { display: grid; }
+.gf-menu button { min-height: 46px; padding: 0 16px; border: 0; border-radius: 11px; background: none; color: #fff; font: 600 15px 'Plus Jakarta Sans', sans-serif; text-align: left; cursor: pointer; }
+.gf-menu button:active { background: rgba(255,255,255,.14); }
+.gf [hidden] { display: none; }
+.gf-side { position: absolute; right: 12px; top: calc(max(12px, env(safe-area-inset-top)) + 56px); display: grid; gap: 5px; justify-items: end; pointer-events: none; }
+.gf-side > div { display: flex; align-items: center; gap: 7px; padding: 4px 11px 4px 4px; border-radius: 999px; max-width: 46vw; }
+.gf-side span { min-width: 0; line-height: 1.15; }
+.gf-side b { display: block; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gf-side small { font-size: 11.5px; opacity: .88; }
+.gf-side .in { background: rgba(14, 110, 80, .78); }
+.gf-side .off { opacity: .45; }
+.gf-view { position: absolute; right: 12px; bottom: max(16px, env(safe-area-inset-bottom)); padding: 0 16px; }
+.gf-view[aria-pressed=true] { background: #fff; color: #15161c; }
+.gf-hint { position: absolute; left: 0; right: 0; bottom: calc(max(16px, env(safe-area-inset-bottom)) + 62px); margin: 0 auto; width: fit-content; max-width: min(88vw, 420px); padding: 9px 16px; border-radius: 14px; background: rgba(16,20,26,.66); font-size: 15px; font-weight: 600; text-align: center; pointer-events: none; }
+.gf-hint:empty { display: none; }
+.gf-power { position: absolute; left: 18px; bottom: 22vh; width: 18px; height: 190px; border-radius: 12px; background: rgba(16,20,26,.6); box-shadow: inset 0 0 0 2px rgba(255,255,255,.5); overflow: hidden; pointer-events: none; }
+.gf-power i { position: absolute; left: 0; right: 0; bottom: 0; background: hsl(var(--hue, 120) 85% 50%); }
+.gf-shout { position: absolute; left: 0; right: 0; top: 27%; text-align: center; font: 600 clamp(34px, 9vw, 60px)/1.1 'Fraunces', Georgia, serif; text-shadow: 0 3px 18px rgba(0,0,0,.55), 0 1px 2px rgba(0,0,0,.5); opacity: 0; pointer-events: none; padding: 0 20px; }
+.gf-shout.on { animation: gf-shout 2.4s cubic-bezier(.2,.9,.3,1.1) both; }
+.gf-shout.great { color: #ffe27a; }
+.gf-shout.bad { font-size: clamp(26px, 7vw, 42px); }
+@keyframes gf-shout { 0% { opacity: 0; transform: translateY(18px) scale(.8); } 14% { opacity: 1; transform: none; } 78% { opacity: 1; } 100% { opacity: 0; transform: translateY(-10px); } }
+.gf-card { position: absolute; left: 12px; right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); z-index: 3; margin: 0 auto; max-width: 860px; max-height: 72vh; overflow: auto; padding: 18px; border-radius: 22px; background: #fff; color: var(--ink); box-shadow: 0 24px 60px -12px rgba(0,0,0,.6); user-select: text; }
+.gf-card h2 { margin: 0 0 10px; }
+.gf-card .btn { margin-top: 12px; }
+.gf-next { float: right; margin: 4px 0 0 10px; font-weight: 700; color: var(--accent); }
+
+.gf-table { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.gf-table table { border-collapse: collapse; width: 100%; font-size: 15px; font-variant-numeric: tabular-nums; }
+.gf-table th, .gf-table td { padding: 7px 5px; text-align: center; min-width: 30px; border-bottom: 1px solid var(--hair); }
+.gf-table thead th { font-size: 13px; color: var(--ink-2, #4a4d5a); }
+.gf-table thead .now { color: var(--accent); }
+.gf-table .par td { color: var(--muted); font-size: 13px; }
+.gf-table tr > :first-child { position: sticky; left: 0; z-index: 1; background: #fff; text-align: left; min-width: 96px; max-width: 128px; }
+.gf-table tbody th { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gf-table tbody th .token { vertical-align: middle; margin-right: 7px; }
+.gf-table tbody th > span:last-child { vertical-align: middle; }
+.gf-table tr > :last-child { position: sticky; right: 0; background: #fff; }
+.gf-table td small { display: block; font-size: 11.5px; color: var(--muted); }
+.gf-table .me > * { background: #eef8f6; }
+.gf-table i { display: inline-grid; place-items: center; width: 27px; height: 27px; font-style: normal; font-weight: 600; }
+.gf-table i.under { border-radius: 50%; box-shadow: inset 0 0 0 1.8px #0e8a84; color: #0a6b65; }
+.gf-table i.ace { border-radius: 50%; background: #ffd23f; color: #4a3600; font-weight: 800; }
+.gf-table i.over { border-radius: 5px; box-shadow: inset 0 0 0 1.4px #c98a5a; }
+.gf-podium { display: flex; justify-content: center; align-items: flex-end; gap: 12px; }
+.gf-podium div { flex: 0 1 130px; min-width: 0; display: grid; justify-items: center; gap: 5px; padding: 14px 8px; border-radius: 18px 18px 8px 8px; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--hair); }
+.gf-podium strong { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.gf-podium .p1 { order: 2; padding: 20px 8px 34px; background: linear-gradient(180deg, #fff3c9, #fbe3a0); }
+.gf-podium .p2 { order: 1; padding-bottom: 22px; } .gf-podium .p3 { order: 3; }
+
+.gf-looks { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; }
+.gf-look { display: grid; gap: 2px; padding: 6px 6px 9px; border: 0; border-radius: 16px; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--hair); font: inherit; color: var(--ink); text-align: left; cursor: pointer; }
+.gf-look img { display: block; width: 100%; aspect-ratio: 3 / 2; object-fit: cover; border-radius: 11px; margin-bottom: 5px; }
+.gf-look strong, .gf-look small { padding: 0 5px; line-height: 1.25; } .gf-look strong { font-size: 14.5px; } .gf-look small { font-size: 12.5px; color: var(--muted); }
+.gf-look[aria-pressed=true] { background: #fff; box-shadow: 0 0 0 2.5px var(--ink); }
+.gf-look:disabled { cursor: default; } .gf-look:disabled[aria-pressed=false] { opacity: .5; }
+.gf-look:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.gf-mix { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; aspect-ratio: 3 / 2; border-radius: 11px; overflow: hidden; margin-bottom: 5px; } .gf-mix img { height: 100%; margin: 0; border-radius: 0; aspect-ratio: auto; }
+@media (prefers-reduced-motion: reduce) { .gf-shout.on { animation-duration: 2.4s; animation-name: gf-shout-still; } @keyframes gf-shout-still { 0%, 80% { opacity: 1; } 100% { opacity: 0; } } }

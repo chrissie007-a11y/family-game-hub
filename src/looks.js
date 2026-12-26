@@ -143,6 +143,12 @@ export function freeLook(want, takenLooks) {
 
 // The fill for a shape in this look: the plain color, or a pattern added to
 // the page the first time it is needed. Works in any SVG on the page.
+function patternArt(c, p, id) {
+  const light = bright(c.hex) > 0.62;
+  const a = light ? mix(c.hex, '#000000', c.id === 'white' ? 0.13 : 0.17) : mix(c.hex, '#ffffff', 0.27);
+  const b = light ? mix(c.hex, '#000000', 0.34) : mix(c.hex, '#000000', 0.38);
+  return `<pattern id="${id}" width="${p.size}" height="${p.size}" patternUnits="userSpaceOnUse"${p.turn ? ` patternTransform="rotate(${p.turn})"` : ''}><rect width="${p.size}" height="${p.size}" fill="${c.hex}"/>${p.art(a, b)}</pattern>`;
+}
 let defs = null;
 const made = new Set();
 export function lookFill(look) {
@@ -158,10 +164,7 @@ export function lookFill(look) {
       document.body.appendChild(defs);
     }
     made.add(id);
-    const light = bright(c.hex) > 0.62;
-    const a = light ? mix(c.hex, '#000000', c.id === 'white' ? 0.13 : 0.17) : mix(c.hex, '#ffffff', 0.27);
-    const b = light ? mix(c.hex, '#000000', 0.34) : mix(c.hex, '#000000', 0.38);
-    defs.insertAdjacentHTML('beforeend', `<pattern id="${id}" width="${p.size}" height="${p.size}" patternUnits="userSpaceOnUse"${p.turn ? ` patternTransform="rotate(${p.turn})"` : ''}><rect width="${p.size}" height="${p.size}" fill="${c.hex}"/>${p.art(a, b)}</pattern>`);
+    defs.insertAdjacentHTML('beforeend', patternArt(c, p, id));
   }
   return `url(#${id})`;
 }
@@ -174,6 +177,14 @@ export function lookIcon(look) {
   if (!art) return '';
   const edge = c.pattern === 'solid' ? '' : `<g class="lk-edge" fill="${c.hex}" stroke="${c.hex}" stroke-width="4.5" stroke-linejoin="round" style="color:${c.hex};--tok:${c.hex}">${art}</g>`;
   return `${edge}<g fill="${c.ink}" stroke="none" style="color:${c.ink};--tok:${c.hex}">${art}</g>`;
+}
+
+// The look as a stand-alone picture to wrap around a ball (mini golf): the
+// pattern all over, with the icon on two sides.
+export function lookBall(look) {
+  const c = colorById(look), p = byId(PATTERNS, c.pattern), icon = lookIcon(look);
+  const at = (x) => `<g transform="translate(${x - 5.4} 6.6) scale(.45)">${icon}</g>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 24" width="1024" height="512">${p.art ? `<defs>${patternArt(c, p, 'b')}</defs>` : ''}<rect width="48" height="24" fill="${p.art ? 'url(#b)' : c.hex}"/>${at(12)}${at(36)}</svg>`;
 }
 
 // A round token with the player's color, pattern and icon.

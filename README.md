@@ -119,3 +119,12 @@ Before publishing a pack, run `node scripts/check-word-packs.mjs` (format,
 at least 40 words, four banned words each, at most 15% overlap with Default).
 A daily scheduled task adds one new pack.
 
+
+## Mini Golf
+
+`src/games/golf.js` runs the game; `src/games/golf/` holds the rest:
+`holes.js` (every hole as a flat map), `sim.js` (ball physics, no drawing),
+`scene.js` (3D and the five looks), `kit.js` (models and textures),
+`sound.js`. Any hole can wear any look. three.js loads only when a golf table
+opens. After changing a hole run `node scripts/check-golf.mjs [hole id]`: a bot
+plays it and checks it can be finished at par.

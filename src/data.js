@@ -1,6 +1,6 @@
 // Shared hub data: deck levels and the games shelf. Player looks live in looks.js.
 
-export { COLORS, PATTERNS, ICONS, SYMBOL_PATHS, colorById, colorKey, withPart, freeLook, lookFill, lookIcon, lookPicker, token } from './looks.js';
+export { COLORS, PATTERNS, ICONS, SYMBOL_PATHS, colorById, colorKey, withPart, freeLook, lookFill, lookIcon, lookBall, lookPicker, token } from './looks.js';
 
 export const DECK_LEVELS = [
   { id: 'family',   rank: 1, name: 'Family',    blurb: 'Kid-safe. Fine for everyone at the table.' },
@@ -41,6 +41,7 @@ export const GAMES = [
   { id: 'rushhour', name: 'Rush Hour', ready: true, blurb: 'A two-minute team rush on a busy clothing-store floor. Pull the right piece, color and size before customers walk out.', meta: '2 to 8 players · 2 min', art: 'hanger', grad: 'linear-gradient(135deg, #1f3a6b 0%, #14284b 55%, #0b1830 100%)' },
   { id: 'wordgrid', name: 'Word Grid', ready: true, blurb: 'Everyone races the same grid of letters. Chain touching tiles into words, and hunt for the ones nobody else finds.', meta: '1 to 10 players · 3 min a round', art: 'grid', grad: 'linear-gradient(135deg, #2b2f40 0%, #171a24 55%, #0d0f16 100%)' },
   { id: 'land', name: 'Lay of the Land', ready: true, blurb: 'Draw a countryside tile, fit it to the map, and claim towns, roads, abbeys and meadows with your pawns.', meta: '2 to 6 players · 40 min', art: 'tiles', grad: 'linear-gradient(135deg, #7fa860 0%, #4d7a3c 50%, #2b4a26 100%)' },
+  { id: 'golf', name: 'Mini Golf', ready: true, blurb: 'Putt through windmills, cannons and whirlpools in 3D. Everyone plays at once, and no two games have the same holes.', meta: '1 to 8 players · 9 or 18 holes', art: 'golf', grad: 'linear-gradient(135deg, #4fb869 0%, #1f7d4c 50%, #0c3f2d 100%)' },
   { id: 'passhand', name: 'Spin & Snag', ready: true, blurb: 'A little table spins treats, clothes or treasure around to you. Snag one, pass the rest, and build the best combos.', meta: '2 to 10 players · 25 min', art: 'spin', grad: 'linear-gradient(135deg, #ec7aa2 0%, #a8407a 55%, #5a1d4a 100%)' },
 ];
 export const gameById = (id) => GAMES.find((g) => g.id === id);
@@ -63,6 +64,7 @@ export const GAME_CATEGORIES = {
   wordgrid:   ['word'],
   cozy:       ['board'],
   land:       ['board'],
+  golf:       ['party'],
   bingo:      ['shift'],
   rushhour:   ['shift'],
   outfitduel: ['shift', 'party'],
