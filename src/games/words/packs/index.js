@@ -11,6 +11,7 @@ import winter from './winter.js';
 import space from './space.js';
 import gameNight from './game-night.js';
 import worldLandmarks from './world-landmarks.js';
+import musicMakers from './music-makers.js';
 
 export const PACKS = [
   desserts,
@@ -21,4 +22,5 @@ export const PACKS = [
   space,
   gameNight,
   worldLandmarks,
+  musicMakers,
 ];
