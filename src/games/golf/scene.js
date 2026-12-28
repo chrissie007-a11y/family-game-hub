@@ -397,14 +397,16 @@ export class GolfScene {
     const end = new THREE.Mesh(new THREE.RingGeometry(0.07, 0.1, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#fff', transparent: true, depthTest: false })); end.renderOrder = 5; g.add(end);
     g.visible = false; this.world.add(g, halo); halo.visible = false; return { g, dots, halo, end };
   }
-  // The dots run exactly as far as this shot rolls on flat turf, ending in a
-  // ring, and stop early at a wall. Hills, sand and ice change the real roll.
-  drawAim(ball, dir, power, reach) {
+  // On Easy the dots run exactly as far as this shot rolls on flat turf, ending
+  // in a ring, and stop early at a wall. On Normal they are a short line that is
+  // always the same length, and on Pro a single dot: direction, not distance. Hills, sand and ice change the real roll.
+  drawAim(ball, dir, power, roll, aim) {
+    const reach = aim === 'full' ? roll : aim === 'dot' ? 0.4 : 1.35;
     const { g, dots, end } = this.aim; g.visible = power > 0; if (!g.visible) return;
-    const color = new THREE.Color().setHSL(0.33 * (1 - power), 0.95, 0.56), gap = Math.max(0.17, reach / 32); let open = true;
+    const color = new THREE.Color().setHSL(0.33 * (1 - power), 0.95, 0.56), gap = aim === 'dot' ? 0.3 : Math.max(0.17, reach / 32); let open = true;
     const spot = (d) => [ball.x + dir[0] * d, ball.y + dir[1] * d];
     dots.forEach((d, i) => { const far = (i + 1) * gap, [x, y] = spot(far); open = open && onFloor(this.c, x, y); d.visible = open && far > 0.16 && far < reach - 0.08; if (!d.visible) return; d.position.set(x, this.c.h(x, y) + 0.02, -y); d.material.color.copy(color); d.scale.setScalar(0.62 + 0.16 * Math.min(3, far / 3)); });
-    const [ex, ey] = spot(reach); end.visible = open && onFloor(this.c, ex, ey); if (end.visible) { end.position.set(ex, this.c.h(ex, ey) + 0.02, -ey); end.material.color.copy(color); }
+    const [ex, ey] = spot(reach); end.visible = aim === 'full' && open && onFloor(this.c, ex, ey); if (end.visible) { end.position.set(ex, this.c.h(ex, ey) + 0.02, -ey); end.material.color.copy(color); }
   }
   // A bit of confetti or splash where something happened.
   burst(x, y, h, colors, n = 60, up = 3.2) {

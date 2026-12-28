@@ -135,4 +135,9 @@ A daily scheduled task adds one new pack.
 `scene.js` (3D and the five looks), `kit.js` (models and textures),
 `sound.js`. Any hole can wear any look. three.js loads only when a golf table
 opens. After changing a hole run `node scripts/check-golf.mjs [hole id]`: a bot
-plays it and checks it can be finished at par.
+plays it and checks it can be finished at par. Add `easy` or `pro` to check
+those levels (it uses Normal otherwise).
+
+The host picks Easy, Normal or Pro (`LEVELS` in `sim.js`): how much of the shot
+the dots show, how fast a ball can drop in the cup, and whether hard shots can
+leave the course. Holes marked `safe: true` always keep the ball in.

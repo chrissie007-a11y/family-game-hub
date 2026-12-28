@@ -24,5 +24,8 @@ export function sfx(kind, k = 1) {
   else if (kind === 'splash') { hiss(0.5, 0.5, 1400, 0, 'lowpass', 300); tone(340, 0.25, 0.25, 0.05, 'sine', 90); }
   else if (kind === 'cannon') { hiss(0.6, 0.9, 700, 0, 'lowpass', 90); tone(130, 0.45, 0.8, 0, 'sine', 38); }
   else if (kind === 'whoosh') hiss(0.5, 0.3, 500, 0, 'bandpass', 2400);
+  else if (kind === 'lip') { tone(700, 0.05, 0.3, 0, 'triangle', 500); tone(560, 0.07, 0.25, 0.07, 'triangle', 380); }
+  else if (kind === 'hop') { tone(300, 0.07, 0.4, 0, 'triangle', 180); hiss(0.45, 0.28, 700, 0.03, 'bandpass', 2000); }
+  else if (kind === 'out') { hiss(0.18, 0.4, 500, 0, 'lowpass', 160); tone(300, 0.4, 0.22, 0.08, 'triangle', 120); }
   else if (kind === 'land') tone(180, 0.09, 0.4, 0, 'triangle', 90);
 }

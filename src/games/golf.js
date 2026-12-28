@@ -3,8 +3,9 @@
 // random from golf/holes.js, wearing one of the looks in
 // golf/scene.js. The game moves on by itself when everybody has finished.
 //
-// rooms/<code>/golf (host writes): { holes: 'id,id', skins: 'id,id', n, t, phase, seed }
+// rooms/<code>/golf (host writes): { holes: 'id,id', skins: 'id,id', n, t, phase, seed, lvl }
 // rooms/<code>/done/<uid> (each player writes their own):
+//   lvl is easy, normal or pro: see LEVELS in golf/sim.js.
 //   { g: game, n: hole, k: strokes, x, y, shot: { x, y, vx, vy, t }, s: '3,2,4' }
 // A shot is sent once; the other phones play the same shot themselves.
 // 3D code loads only when a game needs it, so the hub stays quick.
@@ -13,7 +14,7 @@ import { ref, update, set, onValue } from 'firebase/database';
 import { token, lookBall } from '../data.js';
 import { esc, shuffle } from '../ui.js';
 import { HOLES, holeById } from './golf/holes.js';
-import { compile, step, onFloor, DT, reachFor, speedFor } from './golf/sim.js';
+import { compile, step, onFloor, DT, reachFor, speedFor, LEVELS, levelOf, HOT } from './golf/sim.js';
 import { sfx, soundOn, setSound, wakeSound } from './golf/sound.js';
 import garden from './golf/looks/garden.jpg';
 import pirate from './golf/looks/pirate.jpg';
@@ -24,11 +25,16 @@ import './golf.css';
 
 export const noCardLevel = true;
 export const minPlayers = 1;
-export const defaultSettings = { golfHoles: 9, golfSkin: 'mix' };
+export const defaultSettings = { golfHoles: 9, golfSkin: 'mix', golfLevel: 'normal' };
 const LOOKS = [
   { id: 'garden', name: 'Windmill Garden', img: garden }, { id: 'pirate', name: 'Pirate Cove', img: pirate }, { id: 'frost', name: 'Frostbite Peak', img: frost },
   { id: 'neon', name: 'Neon Arcade', img: neon, inside: true }, { id: 'library', name: "Grandpa's Library", img: library, inside: true },
 ];
+const LEVEL_TEXT = {
+  easy: 'The dots show how far your shot will roll. Walls always hold and the cup is forgiving.',
+  normal: 'The dots only show direction. Hit it too hard and it can skip the cup or leave the course.',
+  pro: 'One dot to aim by, and only a soft putt will drop.',
+};
 const LIMIT = 8;            // most strokes on a hole
 const HOLE_MS = 5 * 60000;  // then anyone still playing picks up
 const SCORE_MS = 7000;      // how long the scores show between holes
@@ -62,13 +68,16 @@ function watchClock(db) { if (!watching) { watching = true; onValue(ref(db, '.in
 
 export function lobbyPanel(ctx) {
   loadScene().catch(() => {});
-  const { room, isHost } = ctx, n = room.settings?.golfHoles || 9, skin = room.settings?.golfSkin || 'mix';
+  const { room, isHost } = ctx, n = room.settings?.golfHoles || 9, skin = room.settings?.golfSkin || 'mix', lvl = LEVELS[room.settings?.golfLevel] ? room.settings.golfLevel : 'normal';
   const pic = (l) => `<button type="button" class="gf-look" data-action="golf-skin" data-v="${l.id}" aria-pressed="${skin === l.id}" ${isHost ? '' : 'disabled'}>${l.img ? `<img src="${l.img}" alt="" loading="lazy">` : `<span class="gf-mix">${LOOKS.slice(0, 4).map((x) => `<img src="${x.img}" alt="">`).join('')}</span>`}<strong>${l.name}</strong><small>${l.inside ? 'Indoor' : l.img ? 'Outdoor' : 'New look every 3 holes'}</small></button>`;
   return `<h2>Mini Golf</h2>
     <p class="muted">Pull back from your ball, aim and let go. Everyone putts at the same time, so there's no waiting. Lowest score wins.</p>
     <div class="stack" style="gap:8px"><strong>Holes</strong>
       ${isHost ? `<div class="row">${[9, 18].map((k) => `<button type="button" class="chip" data-action="golf-holes" data-n="${k}" aria-pressed="${k === n}" style="padding:6px 18px">${k}</button>`).join('')}</div>` : `<p>${n} holes</p>`}
       <p class="small muted">Picked at random from ${HOLES.length}, so every game is different.</p></div>
+    <div class="stack" style="gap:8px"><strong>Level</strong>
+      ${isHost ? `<div class="row" role="group" aria-label="Level">${Object.entries(LEVELS).map(([id, l]) => `<button type="button" class="chip" data-action="golf-level" data-v="${id}" aria-pressed="${id === lvl}" style="padding:6px 18px">${l.name}</button>`).join('')}</div>` : `<p>${LEVELS[lvl].name}</p>`}
+      <p class="small muted">${LEVEL_TEXT[lvl]}</p></div>
     <div class="stack" style="gap:8px"><strong>Look</strong><div class="gf-looks" role="group" aria-label="Look">${pic({ id: 'mix', name: 'Surprise me' })}${LOOKS.map(pic).join('')}</div></div>`;
 }
 
@@ -90,7 +99,7 @@ export async function start(ctx) {
   const { db, room, code } = ctx, count = room.settings?.golfHoles === 18 ? 18 : 9, holes = deal(count), want = room.settings?.golfSkin || 'mix';
   const mix = [...shuffle(LOOKS.map((l) => l.id)), ...shuffle(LOOKS.map((l) => l.id))];
   const skins = holes.map((_, i) => (want === 'mix' ? mix[Math.floor(i / 3)] : want));
-  await update(ref(db, `rooms/${code}`), { status: 'play', gameAt: Date.now(), done: null, golf: { holes: holes.join(','), skins: skins.join(','), n: 0, t: now(), phase: 'play', seed: Math.floor(Math.random() * 1e6) } });
+  await update(ref(db, `rooms/${code}`), { status: 'play', gameAt: Date.now(), done: null, golf: { holes: holes.join(','), skins: skins.join(','), n: 0, t: now(), phase: 'play', seed: Math.floor(Math.random() * 1e6), lvl: LEVELS[room.settings?.golfLevel] ? room.settings.golfLevel : 'normal' } });
 }
 
 const busy = new Set();
@@ -115,6 +124,7 @@ export async function handle(act, el, ctx) {
   if (!ctx.isHost) return;
   if (act === 'golf-holes') await update(ref(db, `rooms/${code}/settings`), { golfHoles: Number(el.dataset.n) });
   if (act === 'golf-skin') await update(ref(db, `rooms/${code}/settings`), { golfSkin: el.dataset.v });
+  if (act === 'golf-level' && LEVELS[el.dataset.v]) await update(ref(db, `rooms/${code}/settings`), { golfLevel: el.dataset.v });
   if (act === 'golf-again') await update(ref(db, `rooms/${code}`), { status: 'lobby', golf: null, done: null });
 }
 
@@ -132,7 +142,7 @@ function createPlay() {
     <div class="gf-menu" hidden><button type="button" data-g="sound"></button><button type="button" data-g="card">Scorecard</button><button type="button" data-g="leave">Leave this table</button><button type="button" data-g="end" class="gf-host">End game for everyone</button></div>
     <div class="gf-side"></div>
     <button type="button" class="gf-btn gf-view" data-g="view" aria-pressed="false">See the hole</button>
-    <div class="gf-power" hidden><i></i></div>
+    <div class="gf-power" hidden><i></i><s style="bottom:25%"></s><s style="bottom:50%"></s><s style="bottom:75%"></s><em></em><b hidden></b></div>
     <p class="gf-hint" role="status"></p>
     <div class="gf-shout" aria-live="assertive"></div>
     <div class="gf-card" hidden></div>
@@ -171,14 +181,15 @@ function createPlay() {
 
   function setHole() {
     const { room, uid } = latest, g = room.golf; key = `${room.gameAt}-${g.n}`;
-    hole = holesOf(g)[g.n]; c = compile(hole); others.clear(); drag = null; manualCard = false;
+    hole = holesOf(g)[g.n]; c = compile(hole, g.lvl); others.clear(); drag = null; manualCard = false;
     scene.load(c, skinAt(g, g.n), (g.seed || 1) + g.n * 31);
     const d = myDone(), same = d && d.n === g.n;
     me = { x: same ? d.x : c.start[0], y: same ? d.y : c.start[1], k: same ? d.k : 0, mode: scoresOf(room, uid)[g.n] != null ? 'done' : 'idle', b: null };
+    $('.gf-power b').hidden = true; $('.gf-power em').hidden = !c.wild; $('.gf-power em').style.height = `${(1 - HOT) * 100}%`;
     scene.ball(uid, lookBall(room.players?.[uid]?.color), '', true); scene.moveBall(uid, me.x, me.y); scene.showBall(uid, me.mode !== 'done');
     cam.want = cam.yaw = facing(me.x, me.y); cam.turn = 0; cam.over = false; cam.mix = 0; cam.x = me.x; cam.y = me.y; cam.h = c.h(me.x, me.y); cam.pitch = 0.52; cam.dist = 2.9;
     cam.intro = me.k || me.mode === 'done' || matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1;
-    $('.gf-hole strong').textContent = `Hole ${g.n + 1} of ${holesOf(g).length}`; $('.gf-hole span').textContent = `${hole.name} · Par ${hole.par}`;
+    $('.gf-hole strong').textContent = `Hole ${g.n + 1} of ${holesOf(g).length}`; $('.gf-hole span').textContent = `${hole.name} · Par ${hole.par}${levelOf(g.lvl) === LEVELS.normal ? '' : ` · ${levelOf(g.lvl).name}`}`;
     node.dataset.phase = 'play'; strokes(); $('.gf-view').setAttribute('aria-pressed', 'false');
     if (cam.intro) shout(hole.name, 'title');
   }
@@ -189,7 +200,7 @@ function createPlay() {
     if (sunk) { sfx(k === 1 ? 'ace' : 'sink'); scene.burst(c.cup[0], c.cup[1], c.h(...c.cup) + 0.1, k === 1 ? ['#ffd23f', '#ff5d8f', '#24e0ff', '#7dff5c', '#fff'] : ['#ffd23f', '#fff', '#7fe0d8'], k === 1 ? 160 : 70, k === 1 ? 5 : 3.4); }
   }
   function putt(dir, power) {
-    const v = speedFor(power);
+    const v = speedFor(power), mark = $('.gf-power b'); mark.hidden = false; mark.style.bottom = `${power * 100}%`; // where the last shot was
     me.k += 1; me.from = [me.x, me.y]; me.t0 = now() / 1000; me.i = 0; me.b = { x: me.x, y: me.y, vx: dir[0] * v, vy: dir[1] * v }; me.mode = 'roll';
     save({ shot: { x: +me.x.toFixed(4), y: +me.y.toFixed(4), vx: +me.b.vx.toFixed(4), vy: +me.b.vy.toFixed(4), t: Math.round(me.t0 * 1000) } });
     me.t0 = Math.round(me.t0 * 1000) / 1000; sfx('putt', power); strokes(); cam.over = false; $('.gf-view').setAttribute('aria-pressed', 'false');
@@ -201,10 +212,10 @@ function createPlay() {
     const due = Math.floor((now() / 1000 - o.t0) / DT); let n = 0;
     while (o.i < due && n++ < 6000) {
       const e = step(c, o.b, clock(o.t0, o.i)); o.i++;
-      if (loud && e) { if (e === 'wall' || e === 'bump') sfx(e, (o.b.hit || 1) / 4); else if (e === 'launch') sfx(o.b.fly?.k === 'cannon' ? 'cannon' : 'whoosh'); else if (e === 'land') sfx('land'); }
+      if (loud && e) { if (e === 'wall' || e === 'bump') sfx(e, (o.b.hit || 1) / 4); else if (e === 'lip') { sfx('lip'); shout('Too fast!', 'bad'); } else if (e === 'hop') sfx('hop'); else if (e === 'launch') sfx(o.b.fly?.k === 'cannon' ? 'cannon' : 'whoosh'); else if (e === 'land') sfx('land'); }
       if (e === 'bump') { const p = c.posts.find((q) => q.e > 1 && Math.hypot(q.x - o.b.x, q.y - o.b.y) < q.r + 0.25); if (p) p.kick = 1; }
       if (e === 'launch') { const l = (c.launch || []).find((q) => q.k === 'cannon' && Math.hypot(q.x - o.b.x, q.y - o.b.y) < 0.6); if (l) { l.kick = 1; scene.burst(l.x, l.y + 0.7, 1.2, ['#fff', '#cfcfcf', '#9a9a9a'], 40, 1.6); } }
-      if (e === 'sink' || e === 'stop' || e === 'splash') return e;
+      if (e === 'sink' || e === 'stop' || e === 'splash' || e === 'out') return e;
       if (o.i * DT > 24) { o.b.vx = o.b.vy = 0; return 'stop'; }
     }
     return null;
@@ -216,7 +227,7 @@ function createPlay() {
       if (me.b.fly && me.b.fly.k === 'tunnel') scene.showBall(latest.uid, false); else scene.showBall(latest.uid, true);
       scene.moveBall(latest.uid, me.x, me.y, me.b.z ?? undefined);
       if (e === 'sink') return finish(me.k, true);
-      if (e === 'splash') { sfx('splash'); scene.burst(me.x, me.y, 0, ['#bfeaff', '#fff', '#7cc6e8'], 50, 2.8); scene.showBall(latest.uid, false); me.k += 1; strokes(); [me.x, me.y] = me.from; shout('Splash! +1 stroke', 'bad'); me.mode = 'wet'; me.wet = performance.now() + 900; save({}); }
+      if (e === 'splash' || e === 'out') { const wet = e === 'splash'; sfx(wet ? 'splash' : 'out'); scene.burst(me.x, me.y, 0, wet ? ['#bfeaff', '#fff', '#7cc6e8'] : ['#fff', '#e8dcc0', '#b9a98a'], wet ? 50 : 30, wet ? 2.8 : 1.8); scene.showBall(latest.uid, false); me.k += 1; strokes(); [me.x, me.y] = me.from; shout(wet ? 'Splash! +1 stroke' : 'Out of bounds! +1 stroke', 'bad'); me.mode = 'wet'; me.wet = performance.now() + 900; save({}); }
       if (e === 'stop') { if (me.k >= LIMIT) return finish(LIMIT); me.mode = 'idle'; me.b = null; save({}); cam.want = near(cam.yaw, facing(me.x, me.y)); cam.turn = 0; }
     } else if (me.mode === 'wet' && performance.now() > me.wet) {
       if (me.k >= LIMIT) return finish(LIMIT);
@@ -233,7 +244,7 @@ function createPlay() {
       let o = others.get(u); if (!o) { o = { x: c.start[0], y: c.start[1] }; others.set(u, o); scene.ball(u, lookBall(p.color), p.name, false); scene.moveBall(u, o.x, o.y); }
       if (!on) { scene.showBall(u, false); continue; }
       if (d.shot && o.shot !== d.shot.t) { o.shot = d.shot.t; o.b = { ...d.shot }; delete o.b.t; o.t0 = d.shot.t / 1000; o.i = 0; o.out = false; }
-      if (o.b) { const e = advance(o, false); o.x = o.b.x; o.y = o.b.y; scene.moveBall(u, o.x, o.y, o.b.z ?? undefined); if (e === 'sink') { o.out = true; scene.burst(c.cup[0], c.cup[1], c.h(...c.cup) + 0.1, ['#fff', '#ffd23f'], 24, 2.4); } if (e) o.b = null; }
+      if (o.b) { const e = advance(o, false); o.x = o.b.x; o.y = o.b.y; scene.moveBall(u, o.x, o.y, o.b.z ?? undefined); if (e === 'sink') { o.out = true; scene.burst(c.cup[0], c.cup[1], c.h(...c.cup) + 0.1, ['#fff', '#ffd23f'], 24, 2.4); } if (e === 'sink' || e === 'stop' || e === 'splash' || e === 'out') o.b = null; }
       else if (!d.shot) { o.x += (d.x - o.x) * 0.2; o.y += (d.y - o.y) * 0.2; scene.moveBall(u, o.x, o.y); }
       // Out of the way while they're still on the tee or right on top of your ball.
       const crowd = !o.b && (d.k === 0 || (me.mode === 'idle' && Math.hypot(o.x - me.x, o.y - me.y) < 0.3));
@@ -279,7 +290,7 @@ function createPlay() {
     scene.resize(stage.clientWidth, stage.clientHeight); scene.pace(ts);
     mine(); theirs(); camera(dt);
     const idle = me.mode === 'idle' && !cam.intro && !cam.over && latest.room.golf.phase === 'play', halo = scene.aim.halo; halo.visible = idle; if (idle) { halo.position.set(me.x, c.h(me.x, me.y) + 0.015, -me.y); halo.scale.setScalar(1 + 0.08 * Math.sin(ts / 260)); }
-    if (drag?.aim && idle) scene.drawAim(me, drag.dir, drag.power, reachFor(drag.power)); else scene.aim.g.visible = false;
+    if (drag?.aim && idle) scene.drawAim(me, drag.dir, drag.power, reachFor(drag.power), c.rules.aim); else scene.aim.g.visible = false;
     scene.frame((now() / 1000) % 3600, dt, me.mode === 'done' ? null : me); hud();
   }
   // Keeps the game moving even when nothing new arrives.
