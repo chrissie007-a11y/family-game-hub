@@ -8,14 +8,14 @@
 // A real ball is 1.68 in across and a real cup 4.25 in: the same 2.5 to 1 here.
 export const R = 0.075;     // ball radius
 export const CUP = 0.19;    // cup radius
-export const DT = 1 / 240;
-export const MAX_SPEED = 16;
+export const DT = 1 / 480;      // small enough that a full-power ball can't skip through a wall
+export const MAX_SPEED = 24;
 export const CURB = 0.18;   // curb width
 const G = 6;
 const GROUND = { turf: [1.05, 0.22], sand: [5.5, 0.9], ice: [0.2, 0.05], wood: [0.9, 0.2] };
 
-const HOP = 12;             // hit an outside wall faster than this and the ball hops it
-const TAKEOFF = 9.5;        // faster than this, a ball leaves the ground over a crest
+const HOP = 18;             // hit an outside wall faster than this and the ball hops it
+const TAKEOFF = 12;         // faster than this, a ball leaves the ground over a crest
 const FALL = 7;             // gravity for a ball in the air
 const LOW = 0.17;           // height of the outside walls
 
@@ -36,7 +36,7 @@ export const levelOf = (id) => LEVELS[id] || LEVELS.normal;
 // climbs steeply to a rocket.
 export const reach = (v) => { const [mu, k] = GROUND.turf; return v / k - (mu / (k * k)) * Math.log(1 + (k * v) / mu); };
 const SOFT = 9.5;
-export function speedFor(p) { const want = reach(SOFT) * p ** 1.6; let lo = 0, hi = SOFT; for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (reach(m) < want) lo = m; else hi = m; } return hi + (MAX_SPEED - SOFT) * Math.max(0, 2 * p - 1) ** 1.7; }
+export function speedFor(p) { const want = reach(SOFT) * p ** 1.6; let lo = 0, hi = SOFT; for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (reach(m) < want) lo = m; else hi = m; } return hi + (MAX_SPEED - SOFT) * Math.max(0, 2 * p - 1) ** 1.35; }
 export const reachFor = (p) => reach(speedFor(p));
 // The part of the meter where a wall may not hold the ball (0 to 1).
 export const HOT = (() => { let p = 0; while (p < 1 && speedFor(p) < HOP) p += 0.005; return p; })();
@@ -119,7 +119,7 @@ export function step(c, b, t) {
   const cut = (mu + drag * sp) * DT;
   if (sp <= cut) { b.vx = b.vy = 0; if (push <= mu * 1.02) return 'stop'; } else { b.vx -= (b.vx / sp) * cut; b.vy -= (b.vy / sp) * cut; }
   // Going fast over the top of a hill: the ground drops away and it flies.
-  if (c.wild && sp > TAKEOFF) {
+  if (c.wild && sp > TAKEOFF && !c.launch?.some((l) => l.line)) { // a ski jump does its own launching
     const e = 0.12, ux = b.vx / sp, uy = b.vy / sp, h0 = c.h(b.x, b.y), up = c.h(b.x + ux * e, b.y + uy * e), dn = c.h(b.x - ux * e, b.y - uy * e);
     if (sp * sp * ((up - 2 * h0 + dn) / (e * e)) < -FALL * 2) { b.vz = Math.max(0, ((up - dn) / (2 * e)) * sp * 0.55); b.z = h0; b.air = true; return 'launch'; }
   }
@@ -127,7 +127,7 @@ export function step(c, b, t) {
   if (b.cool > 0) b.cool -= DT;
   // Pinned against something, or barely creeping: call it at rest.
   b.n = (b.n || 0) + 1;
-  if (b.n % 240 === 0) { const still = Math.hypot(b.x - (b.qx ?? 99), b.y - (b.qy ?? 99)) < 0.05; b.qx = b.x; b.qy = b.y; if (still) { b.vx = b.vy = 0; return 'stop'; } }
+  if (b.n % 480 === 0) { const still = Math.hypot(b.x - (b.qx ?? 99), b.y - (b.qy ?? 99)) < 0.05; b.qx = b.x; b.qy = b.y; if (still) { b.vx = b.vy = 0; return 'stop'; } }
 
   // The cup
   let lip = false;
@@ -144,10 +144,11 @@ export function step(c, b, t) {
 
   // Cannons, tunnels and the ski jump
   if (!(b.cool > 0)) for (const l of c.launch || []) {
-    if (l.line ? b.y > l.line && b.vy > 0 : Math.hypot(b.x - l.x, b.y - l.y) < l.r) {
+    if (l.line ? b.y > l.line && b.y < l.line + 0.4 && b.vy > 0 : Math.hypot(b.x - l.x, b.y - l.y) < l.r) {
       sp = Math.hypot(b.vx, b.vy);
-      const to = l.line ? [b.x + (b.vx / sp) * sp * l.carry, b.y + (b.vy / sp) * sp * l.carry] : l.to;
-      const out = l.line ? sp * 0.55 : l.out, dir = l.line ? [b.vx / sp, b.vy / sp] : l.dir;
+      const far = (sp <= 9.5 ? sp : 9.5 + (sp - 9.5) * 0.4) * l.carry; // extra speed counts for less, so the landing isn't a needle's eye
+      const to = l.line ? [b.x + (b.vx / sp) * far, b.y + (b.vy / sp) * far] : l.to;
+      const out = l.line ? Math.min(sp, 11) * 0.55 : l.out, dir = l.line ? [b.vx / sp, b.vy / sp] : l.dir;
       b.fly = { p: 0, T: l.T, x0: b.x, y0: b.y, x1: to[0], y1: to[1], z0: c.h(b.x, b.y), z1: onFloor(c, ...to) ? c.h(...to) : -0.5, peak: l.peak, vx: dir[0] * out, vy: dir[1] * out, k: l.k };
       return 'launch';
     }

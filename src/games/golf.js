@@ -254,7 +254,7 @@ function createPlay() {
   }
 
   function camera(dt) {
-    const roll = me.mode === 'roll', k = 1 - Math.exp(-dt * (roll ? 5 : 3.4));
+    const roll = me.mode === 'roll', k = 1 - Math.exp(-dt * (roll ? 5 + 0.15 * Math.hypot(me.b?.vx || 0, me.b?.vy || 0) : 3.4));
     const watch = me.mode === 'done' ? [...others.values()].find((o) => o.b) : null, tx = watch ? watch.x : me.mode === 'done' ? c.cup[0] : me.x, ty = watch ? watch.y : me.mode === 'done' ? c.cup[1] : me.y;
     cam.x += (tx - cam.x) * k; cam.y += (ty - cam.y) * k; const hh = me.b?.z != null ? Math.max(0, me.b.z * 0.55) : onFloor(c, cam.x, cam.y) ? c.h(cam.x, cam.y) : cam.h; cam.h += (hh - cam.h) * k;
     if (me.mode === 'done' && !drag) cam.want += dt * 0.12;
@@ -289,6 +289,7 @@ function createPlay() {
     if (key !== `${latest.room.gameAt}-${latest.room.golf.n}`) setHole();
     scene.resize(stage.clientWidth, stage.clientHeight); scene.pace(ts);
     mine(); theirs(); camera(dt);
+    scene.trail(me.x, me.y, me.b?.z, me.mode === 'roll' && !me.b?.fly ? Math.hypot(me.b?.vx || 0, me.b?.vy || 0) : 0);
     const idle = me.mode === 'idle' && !cam.intro && !cam.over && latest.room.golf.phase === 'play', halo = scene.aim.halo; halo.visible = idle; if (idle) { halo.position.set(me.x, c.h(me.x, me.y) + 0.015, -me.y); halo.scale.setScalar(1 + 0.08 * Math.sin(ts / 260)); }
     if (drag?.aim && idle) scene.drawAim(me, drag.dir, drag.power, reachFor(drag.power), c.rules.aim); else scene.aim.g.visible = false;
     scene.frame((now() / 1000) % 3600, dt, me.mode === 'done' ? null : me); hud();

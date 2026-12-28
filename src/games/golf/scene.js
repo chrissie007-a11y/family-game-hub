@@ -390,6 +390,16 @@ export class GolfScene {
     b.x = x; b.y = y; b.o.position.set(x, h, -y); if (b.tag) b.tag.position.set(x, h + 0.36, -y);
   }
   showBall(id, on) { const b = this.balls.get(id); if (b) { b.o.visible = on; if (b.tag) b.tag.visible = on; } }
+  // A streak behind a fast ball. Call every frame with its spot and speed.
+  trail(x, y, z, speed) {
+    if (!this.streak || this.streak.world !== this.world) {
+      const geo = new THREE.SphereGeometry(R * 0.92, 10, 8), dots = Array.from({ length: 22 }, (_, i) => { const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: '#fff', transparent: true, opacity: 0.7 * (1 - i / 22) ** 1.5, depthWrite: false })); m.visible = false; m.scale.setScalar(1 - i / 30); this.world.add(m); return m; });
+      this.streak = { world: this.world, dots, path: [] };
+    }
+    const { dots, path } = this.streak;
+    if (speed > 6) { const l = path[0]; if (l && Math.hypot(l[0] - x, l[1] - y) > 3) path.length = 0; path.unshift([x, y, (z ?? this.c.h(x, y)) + R]); if (path.length > 9) path.pop(); } else if (path.length) path.pop();
+    dots.forEach((d, i) => { const at = ((i + 1) / dots.length) * (path.length - 1), k = Math.floor(at), a = path[k], b = path[k + 1]; d.visible = Boolean(a && b); if (!d.visible) return; const u = at - k; d.position.set(a[0] + (b[0] - a[0]) * u, a[2] + (b[2] - a[2]) * u, -(a[1] + (b[1] - a[1]) * u)); });
+  }
   makeAim() {
     const g = new THREE.Group(), geo = new THREE.CircleGeometry(0.05, 14), dots = []; geo.rotateX(-Math.PI / 2);
     for (let i = 0; i < 32; i++) { const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: '#fff', transparent: true, depthTest: false, opacity: 0.95 })); m.renderOrder = 5; dots.push(m); g.add(m); }
