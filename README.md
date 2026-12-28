@@ -141,3 +141,8 @@ those levels (it uses Normal otherwise).
 The host picks Easy, Normal or Pro (`LEVELS` in `sim.js`): how much of the shot
 the dots show, how fast a ball can drop in the cup, and whether hard shots can
 leave the course. Holes marked `safe: true` always keep the ball in.
+
+Parts for holes: `pad(...)` in `walls` is a bank pad (full-speed bounce),
+`pit(...)` in `launch` is a numbered hole that drops the ball to another spot,
+and a `launch` with `line` is a ramp or a balcony edge (`x0`/`x1` limit it to
+one lane). Raised levels are separate `floors` with a higher `h`.

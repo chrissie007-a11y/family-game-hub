@@ -227,7 +227,8 @@ function createPlay() {
       if (me.b.fly && me.b.fly.k === 'tunnel') scene.showBall(latest.uid, false); else scene.showBall(latest.uid, true);
       scene.moveBall(latest.uid, me.x, me.y, me.b.z ?? undefined);
       if (e === 'sink') return finish(me.k, true);
-      if (e === 'splash' || e === 'out') { const wet = e === 'splash'; sfx(wet ? 'splash' : 'out'); scene.burst(me.x, me.y, 0, wet ? ['#bfeaff', '#fff', '#7cc6e8'] : ['#fff', '#e8dcc0', '#b9a98a'], wet ? 50 : 30, wet ? 2.8 : 1.8); scene.showBall(latest.uid, false); me.k += 1; strokes(); [me.x, me.y] = me.from; shout(wet ? 'Splash! +1 stroke' : 'Out of bounds! +1 stroke', 'bad'); me.mode = 'wet'; me.wet = performance.now() + 900; save({}); }
+      if (e === 'splash' || e === 'out') { const wet = e === 'splash' || skinAt(latest.room.golf, latest.room.golf.n) === 'pirate'; // that course is out at sea
+        sfx(wet ? 'splash' : 'out'); scene.burst(me.x, me.y, 0, wet ? ['#bfeaff', '#fff', '#7cc6e8'] : ['#fff', '#e8dcc0', '#b9a98a'], wet ? 50 : 30, wet ? 2.8 : 1.8); scene.showBall(latest.uid, false); me.k += 1; strokes(); [me.x, me.y] = me.from; shout(wet ? 'Splash! +1 stroke' : 'Out of bounds! +1 stroke', 'bad'); me.mode = 'wet'; me.wet = performance.now() + 900; save({}); }
       if (e === 'stop') { if (me.k >= LIMIT) return finish(LIMIT); me.mode = 'idle'; me.b = null; save({}); cam.want = near(cam.yaw, facing(me.x, me.y)); cam.turn = 0; }
     } else if (me.mode === 'wet' && performance.now() > me.wet) {
       if (me.k >= LIMIT) return finish(LIMIT);

@@ -180,7 +180,9 @@ export class GolfScene {
       if (z.k === 'boost') { shape(); g.fillStyle = 'rgba(20,22,34,.82)'; g.fill(); }
       g.restore();
     }
-    for (const l of c.launch || []) if (l.line) { set(g); for (let k = 0; k < 4; k++) { g.fillStyle = k % 2 ? '#fff' : S.flag; g.fillRect(x0 - 1, l.line - 0.62 + k * 0.17, w + 2, 0.17); } }
+    for (const l of c.launch || []) if (l.line) { set(g); for (let k = 0; k < 4; k++) { g.fillStyle = k % 2 ? '#fff' : S.flag; g.fillRect(l.x0 ?? x0 - 1, l.line - 0.62 + k * 0.17, l.x0 != null ? l.x1 - l.x0 : w + 2, 0.17); } }
+    // Numbered drops, with the same number where each one comes out.
+    for (const l of c.launch || []) if (l.pit) for (const [x, y] of [l.tag, l.out2]) { set(g); g.fillStyle = l.col; g.beginPath(); g.arc(x, y, 0.2, 0, 7); g.fill(); g.lineWidth = 0.03; g.strokeStyle = '#fff'; g.stroke(); g.translate(x, y); g.scale(0.01, -0.01); g.fillStyle = '#15161c'; g.font = '800 28px Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(l.pit, 0, 2); }
     // Soft shading where the turf meets the curb, and the tee mark.
     set(g); g.save(); clip(g, c.floors); g.clip(); for (const [lw, a] of [[0.36, 0.1], [0.2, 0.13], [0.09, 0.2]]) { clip(g, c.floors); g.lineWidth = lw; g.strokeStyle = S.edge && lw < 0.1 ? S.edge : `rgba(0,0,0,${a})`; g.stroke(); } g.restore();
     const [sx, sy] = c.start; g.fillStyle = 'rgba(255,255,255,.85)'; for (const k of [-1, 1]) { g.beginPath(); g.arc(sx + k * 0.42, sy, 0.05, 0, 7); g.fill(); } g.fillRect(sx - 0.42, sy - 0.01, 0.84, 0.02);
@@ -260,7 +262,7 @@ export class GolfScene {
   obstacles(S) {
     const c = this.c, H = (x, y) => c.h(x, y);
     // Low walls in the middle of a hole
-    if (c.walls?.length) { const tall = c.id === 'castle'; const ps = []; for (const [ax, ay, bx, by] of c.walls) { const l = Math.hypot(bx - ax, by - ay), h = tall ? 0.62 : 0.3, a = Math.atan2(by - ay, bx - ax); ps.push(part(box(l + 0.16, h + 0.4, 0.16), S.wall, (ax + bx) / 2, h / 2 - 0.2 + H((ax + bx) / 2, (ay + by) / 2), -(ay + by) / 2, { ry: a }), part(box(l + 0.2, 0.05, 0.2), S.trim, (ax + bx) / 2, h + 0.02 + H((ax + bx) / 2, (ay + by) / 2), -(ay + by) / 2, { ry: a })); if (tall) for (let d = 0.12; d < l; d += 0.34) ps.push(part(box(0.18, 0.16, 0.2), S.wall, ax + ((bx - ax) * d) / l, h + 0.12, -(ay + ((by - ay) * d) / l), { ry: a })); } if (tall) for (const [x, y] of [[-1.7, 6], [1.7, 6], [-1.7, 9.6], [1.7, 9.6]]) ps.push(part(cyl(0.3, 0.33, 1.25), S.wall, x, 0.6, -y), part(cone(0.4, 0.62), S.trim, x, 1.53, -y)); this.world.add(this.mesh(join(ps))); }
+    if (c.walls?.length) { const tall = c.id === 'castle'; const ps = []; for (const [ax, ay, bx, by, e] of c.walls) { const l = Math.hypot(bx - ax, by - ay), h = tall ? 0.62 : 0.3, a = Math.atan2(by - ay, bx - ax); ps.push(part(box(l + 0.16, h + 0.4, 0.16), e ? S.flag : S.wall, (ax + bx) / 2, h / 2 - 0.2 + H((ax + bx) / 2, (ay + by) / 2), -(ay + by) / 2, { ry: a }), part(box(l + 0.2, 0.05, 0.2), e ? '#fff8e8' : S.trim, (ax + bx) / 2, h + 0.02 + H((ax + bx) / 2, (ay + by) / 2), -(ay + by) / 2, { ry: a })); if (tall) for (let d = 0.12; d < l; d += 0.34) ps.push(part(box(0.18, 0.16, 0.2), S.wall, ax + ((bx - ax) * d) / l, h + 0.12, -(ay + ((by - ay) * d) / l), { ry: a })); } if (tall) for (const [x, y] of [[-1.7, 6], [1.7, 6], [-1.7, 9.6], [1.7, 9.6]]) ps.push(part(cyl(0.3, 0.33, 1.25), S.wall, x, 0.6, -y), part(cone(0.4, 0.62), S.trim, x, 1.53, -y)); this.world.add(this.mesh(join(ps))); }
     const gates = c.movers.filter((m) => m.k === 'gate');
     // Solid blocks, dressed to suit the look
     for (const b of c.blocks || []) {
@@ -306,8 +308,12 @@ export class GolfScene {
         this.put(g, l.x, l.y, H(l.x, l.y), -a); l.kick = 0; this.moving.push((t, dt) => { l.kick = Math.max(0, (l.kick || 0) - dt * 2.5); barrel.position.z = -0.42 + l.kick * 0.22; });
         const p = this.mesh(ring(0.42, 0.03), S.gloss ? this.glowMat(S.glow[1], 1.4) : new THREE.MeshStandardMaterial({ color: S.flag }), false); this.put(p, l.to[0], l.to[1], H(...l.to) + 0.012); p.rotation.x = Math.PI / 2;
       } else if (l.k === 'tunnel') {
-        const arch = (x, y, ry) => { const g = this.mesh(join([part(new THREE.TorusGeometry(0.36, 0.1, 10, 20, Math.PI), S.trim, 0, 0.06, 0), ...[-1, 1].map((s) => part(cyl(0.1, 0.1, 0.12), S.trim, s * 0.36, 0.03, 0)), part(new THREE.CircleGeometry(0.33, 24, 0, Math.PI), '#050507', 0, 0.06, -0.015)])); this.put(g, x, y, H(x, y), ry); };
-        arch(l.x, l.y + 0.26, 0); arch(l.to[0] - l.dir[0] * 0.3, l.to[1] - l.dir[1] * 0.3, Math.atan2(l.dir[0], -l.dir[1]));
+        const arch = (x, y, ry) => { const col = l.col || S.trim, g = this.mesh(join([part(new THREE.TorusGeometry(0.36, 0.1, 10, 20, Math.PI), col, 0, 0.06, 0), ...[-1, 1].map((s) => part(cyl(0.1, 0.1, 0.12), col, s * 0.36, 0.03, 0)), part(new THREE.CircleGeometry(0.33, 24, 0, Math.PI), '#050507', 0, 0.06, -0.015)])); this.put(g, x, y, H(x, y), ry); };
+        if (l.pit) { // a hole in the floor
+          const pit = new THREE.Mesh(new THREE.RingGeometry(0.001, l.r, 32, 6), new THREE.MeshBasicMaterial({ color: '#08080a' })), rim = this.mesh(ring(l.r + 0.03, 0.035), S.gloss ? this.glowMat(l.col, 1.3) : new THREE.MeshStandardMaterial({ color: l.col, roughness: 0.4 }), false);
+          const q = pit.geometry.attributes.position; for (let i = 0; i < q.count; i++) q.setZ(i, H(l.x + q.getX(i), l.y + q.getY(i)) + 0.012);
+          this.put(pit, l.x, l.y, 0); pit.rotation.x = -Math.PI / 2; this.put(rim, l.x, l.y, H(l.x, l.y) + 0.01); rim.rotation.x = Math.PI / 2;
+        } else arch(l.x, l.y + 0.26, 0); arch(l.to[0] - l.dir[0] * 0.3, l.to[1] - l.dir[1] * 0.3, Math.atan2(l.dir[0], -l.dir[1]));
       }
     }
   }

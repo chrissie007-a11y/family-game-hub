@@ -19,7 +19,7 @@ for (const hole of HOLES) {
   const flood = () => { for (let k = 0; k < q.length; k++) { const [i, j, d] = q[k]; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const n = key(i + a, j + b); if (!dist.has(n) && ok((i + a) * S, (j + b) * S)) { dist.set(n, d + S); q.push([i + a, j + b, d + S]); } } } };
   flood();
   for (const l of c.loops || []) { q.length = 0; const j = Math.round(l.y / S), from = dist.get(key(Math.round((l.x0 + l.x1) / 2 / S + l.shift / S), j + 1)) ?? 9; for (let x = l.x0 + 0.1; x < l.x1; x += S) { dist.set(key(Math.round(x / S), j - 1), from + 1); q.push([Math.round(x / S), j - 1, from + 1]); } flood(); }
-  for (const l of c.launch || []) { q.length = 0; const x = l.line ? 0 : l.x, y = l.line || l.y; const n = key(Math.round(x / S), Math.round(y / S)); if (!dist.has(n)) { const t = l.to || [0, y + 4]; dist.set(n, 1 + (dist.get(key(Math.round(t[0] / S), Math.round(t[1] / S))) ?? 5)); q.push([Math.round(x / S), Math.round(y / S), dist.get(n)]); flood(); } }
+  for (let pass = 0; pass < 3; pass++) for (const l of c.launch || []) { q.length = 0; const x = l.line ? (l.x0 != null ? (l.x0 + l.x1) / 2 : 0) : l.x, y = l.line || l.y; const n = key(Math.round(x / S), Math.round(y / S)); if (!dist.has(n)) { const t = l.to || [x, y + 4]; dist.set(n, 1 + (dist.get(key(Math.round(t[0] / S), Math.round(t[1] / S))) ?? 5)); q.push([Math.round(x / S), Math.round(y / S), dist.get(n)]); flood(); } }
   const D = (x, y) => dist.get(key(Math.round(x / S), Math.round(y / S))) ?? 50;
   if (D(...c.start) >= 50) { console.log('NO PATH', hole.name); bad++; continue; }
   // The bot tries many shots from each spot and keeps the best few.

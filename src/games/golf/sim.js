@@ -57,7 +57,7 @@ export function compile(hole, level) {
   const rules = levelOf(level), wild = rules.wild && !hole.safe;
   const segs = [];
   hole.floors.forEach((p, k) => p.forEach((a, i) => { if (!(hole.open?.[k] || []).includes(i)) segs.push({ a, b: p[(i + 1) % p.length], t: 0, e: 0.74, edge: true }); }));
-  (hole.walls || []).forEach(([ax, ay, bx, by]) => segs.push({ a: [ax, ay], b: [bx, by], t: 0.08, e: 0.74 }));
+  (hole.walls || []).forEach(([ax, ay, bx, by, e]) => segs.push({ a: [ax, ay], b: [bx, by], t: 0.08, e: e || 0.74 })); // e: 1 is a bank pad, which gives back all the speed
   (hole.blocks || []).forEach((b) => segs.push(...boxSegs(b.x, b.y, b.w, b.d, { t: 0, e: 0.7 })));
   return { ...hole, rules, wild, segs, posts: hole.posts || [], zones: hole.zones || [], movers: hole.movers || [], h: hole.h || (() => 0) };
 }
@@ -142,13 +142,15 @@ export function step(c, b, t) {
   const ev = bounce(c, b, t, true) || (lip ? 'lip' : null);
   if (b.air) return 'hop';
 
-  // Cannons, tunnels and the ski jump
+  // Cannons, tunnels, ramps and drops. A launch with `line` covers the whole
+  // width, or just x0 to x1. `soft` is the fastest a ball can fall in; quicker
+  // ones skim across the top.
   if (!(b.cool > 0)) for (const l of c.launch || []) {
-    if (l.line ? b.y > l.line && b.y < l.line + 0.4 && b.vy > 0 : Math.hypot(b.x - l.x, b.y - l.y) < l.r) {
-      sp = Math.hypot(b.vx, b.vy);
-      const far = (sp <= 9.5 ? sp : 9.5 + (sp - 9.5) * 0.4) * l.carry; // extra speed counts for less, so the landing isn't a needle's eye
+    if (l.line ? b.y > l.line && b.y < l.line + 0.4 && b.vy > 0 && b.x > (l.x0 ?? -99) && b.x < (l.x1 ?? 99) : Math.hypot(b.x - l.x, b.y - l.y) < l.r) {
+      sp = Math.hypot(b.vx, b.vy); if (l.soft && sp > l.soft) continue;
+      const far = Math.max(l.min || 0, (sp <= 9.5 ? sp : 9.5 + (sp - 9.5) * 0.4) * l.carry); // extra speed counts for less, so the landing isn't a needle's eye
       const to = l.line ? [b.x + (b.vx / sp) * far, b.y + (b.vy / sp) * far] : l.to;
-      const out = l.line ? Math.min(sp, 11) * 0.55 : l.out, dir = l.line ? [b.vx / sp, b.vy / sp] : l.dir;
+      const out = l.line ? Math.min(sp, 11) * (l.keep || 0.55) : l.out, dir = l.line ? [b.vx / sp, b.vy / sp] : l.dir;
       b.fly = { p: 0, T: l.T, x0: b.x, y0: b.y, x1: to[0], y1: to[1], z0: c.h(b.x, b.y), z1: onFloor(c, ...to) ? c.h(...to) : -0.5, peak: l.peak, vx: dir[0] * out, vy: dir[1] * out, k: l.k };
       return 'launch';
     }
@@ -157,7 +159,7 @@ export function step(c, b, t) {
     const goingIn = b.vy > 0 && b.y >= l.y && b.y < l.y + 0.2 && b.x > l.x0 && b.x < l.x1, back = b.vy < 0 && b.y <= l.y && b.y > l.y - 0.2 && b.x > l.x0 + l.shift && b.x < l.x1 + l.shift;
     if (goingIn || back) { b.loop = { l, a: goingIn ? 0.001 : 2 * Math.PI - 0.001, v: b.vy, x: goingIn ? b.x : b.x - l.shift, h: c.h(b.x, l.y - 0.1) }; b.z = b.loop.h; return 'launch'; }
   }
-  if (!onFloor(c, b.x, b.y)) return 'splash';
+  if (!onFloor(c, b.x, b.y)) return 'out';
   for (const z of c.zones) if (z.k === 'water' && inZone(z, b.x, b.y)) return 'splash';
   return ev;
 }
