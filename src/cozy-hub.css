@@ -107,6 +107,7 @@ body.hub .pc.on { background: var(--acc2); box-shadow: 0 0 0 1.5px var(--ink); }
 body.hub .ofr { border-radius: 16px; background: var(--acc2); }
 body.hub .ofr .btn { background: #fff; box-shadow: 0 0 0 1px var(--hair2); }
 body.hub .ofr .btn.pri { background: var(--acc); }
+body.hub .ofr .btn.yel { background: var(--ink); color: #fff; }
 body.hub .stg button { border: 0; border-radius: 14px; box-shadow: inset 0 0 0 1px var(--hair); }
 body.hub .sk, body.hub .gn { border: 0; background: #fff; box-shadow: 0 0 0 1px var(--hair2), 0 12px 24px -8px rgba(21,22,28,.45); }
 /* Trade steppers: the number on its own line, so + and - never overlap */
