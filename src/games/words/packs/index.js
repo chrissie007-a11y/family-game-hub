@@ -14,6 +14,7 @@ import worldLandmarks from './world-landmarks.js';
 import musicMakers from './music-makers.js';
 import dinosaurDays from './dinosaur-days.js';
 import wildWest from './wild-west.js';
+import kitchenTools from './kitchen-tools.js';
 
 export const PACKS = [
   desserts,
@@ -27,4 +28,5 @@ export const PACKS = [
   musicMakers,
   dinosaurDays,
   wildWest,
+  kitchenTools,
 ];
