@@ -71,6 +71,25 @@ same tables, updated by the same push; no app store. Code: `src/app-mode.js`
 and `app-mode.css` (install, saved table, keep the screen on), `src/sw.js` (service
 worker, stamped by `vite.config.js`), `public/manifest.webmanifest`, `public/icons/`.
 
+## On the TV
+
+`myboardroom.party/tv` is the big-screen version, for a TV's web browser (Fire
+TV's Silk, or any other). Pick an open table with the remote or type its code;
+phones stay the controllers. The TV only watches: it takes no seat, writes
+nothing, and reads only `lobbies` and `rooms/<code>`, never `private/`.
+
+- `tv/index.html`, `src/tv/main.js`: the page, remote keys, scaling (everything
+  is laid out at 1920 x 1080). `src/tv/tv.css`: styles.
+- `src/tv/scenes.js`: one scene per game. **A new game needs a scene here.**
+  Never show anything a player isn't meant to see yet (Don't Say It keeps its
+  words in the public table, so its scene shows finished words only).
+- `src/tv/golf-tv.js`: the whole hole from above, rolling everyone's shots.
+- `src/tv/cozy-tv.js`: Cozy Isles in watch-only mode (`cozy/?t=CODE&tv=1`). The
+  phone that just moved leaves a copy at `rooms/<code>/done/<uid>` with hands
+  and secret cards counted but not named (`forEveryone` in `cozy-bridge.js`).
+
+No database rules changed for any of this.
+
 ## How it is hosted (free)
 
 - **Website:** GitHub Pages (free) builds and serves the site from this repo

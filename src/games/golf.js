@@ -40,16 +40,16 @@ const HOLE_MS = 5 * 60000;  // then anyone still playing picks up
 const SCORE_MS = 7000;      // how long the scores show between holes
 const loadScene = () => import('./golf/scene.js');
 
-const holesOf = (g) => String(g?.holes || '').split(',').filter(Boolean).map(holeById);
-const skinAt = (g, n) => String(g?.skins || 'garden').split(',')[n] || 'garden';
+export const holesOf = (g) => String(g?.holes || '').split(',').filter(Boolean).map(holeById);
+export const skinAt = (g, n) => String(g?.skins || 'garden').split(',')[n] || 'garden';
 // Scores come back as a list with one number per hole, null if not played.
-function scoresOf(room, uid) {
+export function scoresOf(room, uid) {
   const d = room.done?.[uid];
   return d && d.g === room.gameAt ? String(d.s || '').split(',').map((x) => (x === '' ? null : Number(x))) : [];
 }
 const playersOf = (room) => Object.entries(room.players || {}).sort((a, b) => (a[1].joinedAt || 0) - (b[1].joinedAt || 0));
 // Totals count finished holes; a hole missed (joined late, phone off) counts as par + 2.
-function standings(room, upTo) {
+export function standings(room, upTo) {
   const holes = holesOf(room.golf);
   return playersOf(room).map(([uid, p]) => {
     const s = scoresOf(room, uid), list = holes.slice(0, upTo).map((h, i) => s[i] ?? h.par + 2);
@@ -57,8 +57,8 @@ function standings(room, upTo) {
     return { uid, p, s, total, to: total - par, aces: s.filter((x) => x === 1).length };
   }).sort((a, b) => a.total - b.total || b.aces - a.aces);
 }
-const toPar = (n) => (n === 0 ? 'Even' : n > 0 ? `+${n}` : `${n}`);
-const nameFor = (k, par) => (k === 1 ? 'Hole in one!' : k >= LIMIT ? 'Picked up' : { '-3': 'Albatross!', '-2': 'Eagle!', '-1': 'Birdie!', 0: 'Par', 1: 'Bogey', 2: 'Double bogey' }[k - par] || `${k} strokes`);
+export const toPar = (n) => (n === 0 ? 'Even' : n > 0 ? `+${n}` : `${n}`);
+export const nameFor = (k, par) => (k === 1 ? 'Hole in one!' : k >= LIMIT ? 'Picked up' : { '-3': 'Albatross!', '-2': 'Eagle!', '-1': 'Birdie!', 0: 'Par', 1: 'Bogey', 2: 'Double bogey' }[k - par] || `${k} strokes`);
 
 let offset = 0, watching = false;
 const now = () => Date.now() + offset;

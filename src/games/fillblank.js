@@ -31,7 +31,7 @@ const rankOf = (level) => levelById(level).rank;
 // from his hand each round. He never judges.
 export const JOSH = 'josh-moe';
 const joshOn = (room) => !!room.settings?.josh;
-function josh(room) {
+export function josh(room) {
   const color = freeLook('gold.confetti.ghost', Object.values(room.players || {}).map((p) => p.color));
   return { name: 'Josh Moe', color, joinedAt: Number.MAX_SAFE_INTEGER, online: true, bot: true };
 }

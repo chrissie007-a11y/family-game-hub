@@ -22,6 +22,7 @@ import { keepAwake } from './app-mode.js';
 
 const params = new URLSearchParams(location.search);
 const code = (params.get('t') || location.hash.replace(/^#\/?/, '') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
+const watching = params.get('tv') === '1'; // the TV: shows the island, never plays
 const tab = 't' + Math.random().toString(36).slice(2, 10);
 const base = `cozy/${code}`;
 
@@ -38,7 +39,10 @@ const docSnap = (id, v) => { const data = parse(v); return { id, exists: data !=
 function makeDoc(path) {
   const r = docRef(path);
   return {
-    async set(data) { await set(r, { j: JSON.stringify(data ?? null), at: serverTimestamp() }); },
+    async set(data) {
+      await set(r, { j: JSON.stringify(data ?? null), at: serverTimestamp() });
+      shareWithTV(path, data);
+    },
     async delete() { await remove(r); },
     async get() { const s = await get(r); return docSnap(split(path).id, s.val()); },
     onSnapshot(cb, err) {
@@ -388,11 +392,66 @@ async function leave(next) {
   } catch (e) { console.warn('Leaving the table', e); }
 }
 
+/* ---------- The TV (myboardroom.party/tv) ---------- */
+
+// The TV has no seat, so the database rules (rightly) keep it out of cozy/<code>,
+// where everyone's cards are. Instead, whichever phone just moved leaves a copy
+// that is safe for the whole room at rooms/<code>/done/<its own id>:
+//   isle  the island, with hands and secret cards counted but not named
+//   rev   the island's version, so the TV shows the newest copy
+//   seats this phone's seats: first-player rolls and stickers only
+function forEveryone(data) {
+  const s = structuredClone(data);
+  delete s.undo;
+  delete s._hw;
+  if (s.deck) s.deck = [];
+  if (s.log) s.log = s.log.slice(0, 8);
+  for (const p of s.players || []) {
+    const n = Object.values(p.res || {}).reduce((a, b) => a + b, 0);
+    p.res = { wood: n, brick: 0, wool: 0, grain: 0, ore: 0 }; // only the total is ever shown
+    if (s.phase !== 'over') p.dev = (p.dev || []).map(() => ({ t: 'x', turn: 0 }));
+    delete p.h;
+  }
+  return s;
+}
+function shareWithTV(path, data) {
+  if (!me || !data) return;
+  const mine = `rooms/${code}/done/${me}`;
+  if (path === 'tables/main') update(ref(db, mine), { isle: JSON.stringify(forEveryone(data)), rev: data.rev || 0 }).catch(() => {});
+  else if (path.startsWith('tables/main/seats/')) {
+    const { id, name, color, at, ord, react } = data;
+    update(ref(db, `${mine}/seats`), { [id]: JSON.stringify({ id, name, color, at, ord: ord || null, react: react || null }) }).catch(() => {});
+  }
+}
+// On the TV: the same document and collection the game asks for, read from
+// those copies. Nothing is ever written.
+function tvDb() {
+  const read = (room) => {
+    const copies = Object.values(room?.done || {}).filter((d) => d && typeof d === 'object');
+    const newest = copies.filter((d) => d.isle).sort((a, b) => (b.rev || 0) - (a.rev || 0))[0];
+    return { main: newest ? JSON.parse(newest.isle) : null, seats: copies.flatMap((d) => Object.values(d.seats || {})).map((j) => JSON.parse(j)) };
+  };
+  const watch = (pick, cb, err) => {
+    let was = null;
+    return onValue(ref(db, `rooms/${code}`), (s) => { const v = pick(read(s.val())), key = JSON.stringify(v); if (key !== was) { was = key; cb(v); } }, (e) => err && err(e));
+  };
+  const idle = async () => {};
+  return {
+    doc: () => ({ set: idle, delete: idle, get: async () => ({ exists: false, data: () => null }), onSnapshot: (cb, err) => watch((v) => v.main, (d) => cb({ exists: !!d, data: () => d }), err) }),
+    collection: () => ({ get: async () => ({ docs: [], forEach() {} }), onSnapshot: (cb, err) => watch((v) => v.seats, (list) => cb({ docs: list.map((d) => ({ id: d.id, exists: true, data: () => d })) }), err) }),
+  };
+}
+
 let resolveReady;
 const ready = new Promise((r) => { resolveReady = r; });
 async function boot() {
   if (!code) { resolveReady(null); return; }
   const user = await signIn();
+  if (watching) {
+    document.body.classList.add('tvw');
+    resolveReady({ db: tvDb(), user: { id: async () => 'tv' } });
+    return;
+  }
   // Only people seated at the My BoardRoom table can play its island (the
   // database rules say the same). Anyone else is sent to the table to join.
   const seatSnap = await get(ref(db, `rooms/${code}/players/${user.uid}`));

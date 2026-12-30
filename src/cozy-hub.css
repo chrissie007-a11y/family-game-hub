@@ -114,3 +114,39 @@ body.hub .sk, body.hub .gn { border: 0; background: #fff; box-shadow: 0 0 0 1px 
 body.hub .pk .q { flex-wrap: wrap; justify-content: center; gap: 3px; width: 100%; }
 body.hub .pk .q > :not(button) { order: -1; flex: 0 0 100%; text-align: center; font-weight: 700; }
 body.hub .pk .q button { width: min(30px, 46%); height: 32px; border-radius: 10px; }
+
+/* On the TV (body.tvw, a 1920 x 1080 page): the island on the left, players
+   and what's happening on the right. No buttons: the TV only watches. */
+body.tvw { overflow: hidden; background: #11131b; color: #fff; --card: #1d2030; --ink: #fff; --mute: #b7bccb; }
+body.tvw #hd, body.tvw #brTop, body.tvw .zoom, body.tvw .stkb, body.tvw #actions .btn, body.tvw #hand, body.tvw #toast { display: none !important; }
+body.tvw main, body.tvw.hub:not(.br-game) main { max-width: none; width: 1920px; height: 1080px; margin: 0; padding: 0; }
+body.tvw #scGame:not(.hide) { display: grid; grid-template: auto auto auto 1fr / 1268px 500px; gap: 20px 36px; height: 1080px; padding: 118px 56px 48px; align-content: start; }
+body.tvw #bwrap { grid-column: 1; grid-row: 1 / 5; height: 914px; border: 0; border-radius: 32px; }
+body.tvw #bscroll { max-height: none; height: 100%; overflow: hidden; }
+body.tvw #board, body.tvw #fxl { width: 100% !important; height: 914px !important; }
+body.tvw #plist { grid-column: 2; grid-row: 1; display: grid; grid-template-columns: 1fr; gap: 10px; margin: 0; }
+body.tvw .pc { display: flex; align-items: center; gap: 14px; min-height: 80px; padding: 10px 20px 10px 14px; border: 0; border-radius: 22px; background: #1d2030; color: #fff; box-shadow: none; }
+body.tvw .pc.on { background: #fff; color: #15161c; }
+body.tvw .pc .bw svg:first-child { width: 54px; height: 54px; }
+body.tvw .pc .nm { flex: 1; font-size: 30px; font-weight: 700; }
+body.tvw .pc .st { font-size: 21px; display: flex; gap: 8px; color: inherit; opacity: .8; }
+body.tvw .pc .tag { font-size: 18px; }
+body.tvw .pc .pt { font-size: 46px; line-height: 1; min-width: 44px; text-align: right; background: none; border: 0; box-shadow: none; color: inherit; }
+body.tvw #status { grid-column: 2; grid-row: 2; margin: 0; padding: 22px 24px; border: 0; border-radius: 22px; background: #0e8a84; color: #fff; gap: 18px; }
+body.tvw #status b { font-size: 32px; line-height: 1.2; }
+body.tvw #status small { font-size: 21px; color: #d9f3f0; margin-top: 6px; }
+body.tvw .md { width: 62px; height: 62px; font-size: 36px; border: 0; border-radius: 14px; margin-right: 8px; }
+body.tvw #offerBar { grid-column: 2; grid-row: 3; font-size: 26px; }
+body.tvw #actions { grid-column: 2; grid-row: 4; margin: 0; align-content: start; }
+body.tvw #actions .wait { display: none; }
+body.tvw #actions .panel { background: #1d2030; padding: 24px; }
+body.tvw #actions .hint { font-size: 26px; }
+body.tvw #actions .dc > span { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+body.tvw #actions .dc > span b { font-size: 34px !important; min-width: 48px; text-align: right; }
+body.tvw #actions .md { width: 50px; height: 50px; font-size: 30px; margin: 0; }
+body.tvw #actions .dc svg { width: 46px; height: 46px; }
+body.tvw #actions .dc { font-size: 28px; border-color: rgba(255,255,255,.12); }
+body.tvw .sheet { width: 900px; font-size: 28px; background: #fff; color: #15161c; }
+body.tvw .sheet .btn { display: none; }
+body.tvw #tower .tw { zoom: 1.7; }
+body.tvw .sk { zoom: 1.7; }

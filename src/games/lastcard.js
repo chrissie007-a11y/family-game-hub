@@ -41,7 +41,7 @@ const SUIT_SVG = {
   sun: '<circle cx="12" cy="12" r="4.6"/><path d="M12 1.8v3M12 19.2v3M1.8 12h3M19.2 12h3M4.8 4.8l2.1 2.1M17.1 17.1l2.1 2.1M4.8 19.2l2.1-2.1M17.1 6.9l2.1-2.1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
   night: '<path d="M15.5 2.8a9.2 9.2 0 1 0 5.7 14.6A7.6 7.6 0 0 1 15.5 2.8z"/>',
 };
-const suitIcon = (id, cls = 'lc-sym') => `<svg class="${cls}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${SUIT_SVG[id] || ''}</svg>`;
+export const suitIcon = (id, cls = 'lc-sym') => `<svg class="${cls}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${SUIT_SVG[id] || ''}</svg>`;
 
 const GLYPH = {
   skip: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M6.5 17.5l11-11"/></svg>',
@@ -89,7 +89,7 @@ const sortHand = (cards) => [...cards].sort((a, b) => SUIT_ORDER[a.s] - SUIT_ORD
 
 /* ---------- Card art ---------- */
 
-function face(c, extra = '') {
+export function face(c, extra = '') {
   const isWild = c.s === 'w';
   const plus = DRAW[c.v] ? `+${DRAW[c.v]}` : '';
   const big = /^\d$/.test(c.v) ? `<span class="lc-num${c.v === '6' || c.v === '9' ? ' lc-u' : ''}">${c.v}</span>`
@@ -107,7 +107,7 @@ function face(c, extra = '') {
   </span>`;
 }
 
-const back = (cls = '') => `<span class="lc-back ${cls}" aria-hidden="true"><span></span></span>`;
+export const back = (cls = '') => `<span class="lc-back ${cls}" aria-hidden="true"><span></span></span>`;
 
 /* ---------- My hand (live) ---------- */
 

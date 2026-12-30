@@ -55,7 +55,7 @@ const GLYPH = {
   informant: '<path d="M10 14h22a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4H20l-7 6v-6h-3a4 4 0 0 1-4-4V18a4 4 0 0 1 4-4z"/><path d="M21 19v6M21 28.5v.5"/>',
   back: '<rect x="12" y="10" width="24" height="28" rx="3"/><circle cx="24" cy="24" r="6"/><path d="M24 18v-2M24 32v-2M18 24h-2M32 24h-2"/>',
 };
-const glyph = (id, size = 40) => `<svg viewBox="0 0 48 48" width="${size}" height="${size}" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${GLYPH[id] || ''}</svg>`;
+export const glyph = (id, size = 40) => `<svg viewBox="0 0 48 48" width="${size}" height="${size}" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${GLYPH[id] || ''}</svg>`;
 
 const coin = '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="#e2b04a" stroke="#a87920" stroke-width="1.2"/><path d="M5.5 8h5" stroke="#a87920" stroke-width="1.3" stroke-linecap="round"/></svg>';
 const lock = '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="3" y="7" width="10" height="7" rx="1.6"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>';

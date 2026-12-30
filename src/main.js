@@ -543,6 +543,8 @@ function appScreen() {
     <p class="muted">${isApp ? "To help someone else get it, share the steps below." : `${HUB_NAME} on your home screen, in its own full screen. It's free and updates itself.`}</p>
     ${isAndroid ? android : isIOS ? iphone : iphone + android}
     <p class="banner small">The app may ask for your name and look once. On iPhone, links in texts open in Safari, so to join from the app tap <strong>Join</strong> and type the code or paste the link.</p>
+    <h2>On the TV</h2>
+    <p>Open <strong>${esc(location.host)}/tv</strong> in your TV's web browser (on Fire TV, the Silk app). Pick a table and it shows the game big, while everyone plays on their phones.</p>
     ${isApp ? '<button class="btn block" data-action="share-app">Share the app</button>' : ''}
     <a class="linkish center" href="#/">Back</a>
   </main>`;
@@ -800,6 +802,7 @@ function waitingRoom(room) {
         <p class="small muted">Room code</p>
         <div class="code-big" aria-label="Room code ${[...state.roomCode].join(' ')}">${esc(state.roomCode)}</div>
       </div>
+      <p class="small muted center">Got a TV? Open <strong>${esc(location.host)}/tv</strong> in its web browser and pick this table to watch on the big screen.</p>
       <div class="row"><button class="btn sun" data-action="share" style="flex:1">Share the link</button><button class="btn" data-action="copy-link" style="flex:1">Copy link</button></div>
       <h2>At the table (${count})</h2>
       ${seatsBlock(room)}

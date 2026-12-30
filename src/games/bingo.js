@@ -56,7 +56,7 @@ export function cardFor(room, uid) {
   cards.set(key, card);
   return card;
 }
-const label = (id) => (id < 0 ? FREE : SQUARES[id] || '');
+export const label = (id) => (id < 0 ? FREE : SQUARES[id] || '');
 
 /* ---------- Scoring (worked out from marks) ---------- */
 
@@ -93,7 +93,7 @@ export function standings(room) {
 
 /* ---------- Floor feed ---------- */
 
-function feed(room, rowsByUid) {
+export function feed(room, rowsByUid) {
   const items = [];
   for (const [u, p] of playersOf(room)) {
     const card = cardFor(room, u);
