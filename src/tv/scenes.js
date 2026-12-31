@@ -6,6 +6,7 @@
 import qrcode from 'qrcode-generator';
 import { token, gameById, colorById, levelById } from '../data.js';
 import { esc, brandMark, gameArt } from '../ui.js';
+import { tableStatus } from '../tables.js';
 import { SUITS, face, back, suitIcon } from '../games/lastcard.js';
 import { ROLES, MOVES, glyph } from '../games/heist.js';
 import { standings as bingoStandings, feed as bingoFeed, label as bingoLabel } from '../games/bingo.js';
@@ -82,7 +83,7 @@ export function home(tables) {
     </section>
     <section class="t-tables"><h2>${show.length ? 'Open tables' : 'No open tables yet'}</h2>
       ${show.length ? `<div class="t-list">${show.map((l, i) => { const g = gameById(l.game); return `<button data-nav="open:${esc(l.code)}" ${i ? '' : 'data-first'} style="--grad:${g.grad}"><span class="t-art">${gameArt[g.art] || ''}</span>
-        <span class="t-who"><b>${esc(l.name)}</b><small>${esc(g.name)} · ${plural(l.count || 1, 'player')} · ${l.status === 'lobby' ? 'waiting to start' : 'playing now'}</small></span></button>`; }).join('')}</div>`
+        <span class="t-who"><b>${esc(l.name)}</b><small>${esc(g.name)} · ${plural(l.count || 1, 'player')} · ${tableStatus(l)}</small></span></button>`; }).join('')}</div>`
       : '<p class="t-note">When someone starts one, it shows up here by itself. Private tables don\'t appear, so type their code.</p>'}
       <button class="t-code-btn" data-nav="code">Type a table code</button>
     </section></div>`;

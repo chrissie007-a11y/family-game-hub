@@ -14,6 +14,7 @@ import { ref, onValue, off, query, orderByChild, limitToLast } from 'firebase/da
 import { db, signIn } from '../firebase.js';
 import { gameById } from '../data.js';
 import { keepUpdated } from '../update.js';
+import { isAway, isListed } from '../tables.js';
 import { home, codeScreen, lobby, missing, waitingFor, table } from './scenes.js';
 import { golfTV } from './golf-tv.js';
 import { cozyTV } from './cozy-tv.js';
@@ -22,7 +23,6 @@ const ui = document.getElementById('ui');
 const live = document.getElementById('live');
 const stage = document.getElementById('tv');
 const LIVE = { golf: golfTV, cozy: cozyTV }; // games with a picture that must not be redrawn
-const LOBBY_MAX_AGE = 8 * 60 * 60 * 1000;
 
 const state = { uid: null, route: parse(), room: null, code: '', missing: false, lobbies: [], typed: '', online: true };
 let offset = 0;
@@ -65,7 +65,9 @@ function watchLobbies() {
     render();
   });
 }
-const openTables = () => state.lobbies.filter((l) => gameById(l.game)?.ready && Date.now() - (l.createdAt || 0) < LOBBY_MAX_AGE && (l.online ?? 1) > 0);
+const openTables = () => state.lobbies.filter((l) => gameById(l.game)?.ready && isListed(l));
+// Tables whose host stepped away drop off the list as time passes.
+setInterval(() => { if (state.lobbies.some(isAway)) render(); }, 60000);
 
 /* ---------- Drawing ---------- */
 

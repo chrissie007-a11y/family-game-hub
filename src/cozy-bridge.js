@@ -213,7 +213,8 @@ function syncHub() {
   const lr = ref(db, `lobbies/${code}`);
   if (!listing) { remove(lr).catch(() => {}); return; }
   set(lr, listing).catch(() => {});
-  onDisconnect(ref(db, `lobbies/${code}/online`)).set(0).catch(() => {});
+  // Listed as "host stepped away" for a while, then hidden (see tables.js).
+  onDisconnect(lr).update({ online: 0, awayAt: serverTimestamp() }).catch(() => {});
 }
 
 function presence() {
@@ -379,13 +380,13 @@ async function leave(next) {
     if (isHubHost()) {
       if (!next) {
         // Nobody else is at the table: clear it away.
-        await onDisconnect(ref(db, `lobbies/${code}/online`)).cancel();
+        await onDisconnect(ref(db, `lobbies/${code}`)).cancel();
         await remove(ref(db, `lobbies/${code}`));
         await remove(ref(db, `cozy/${code}`));
         await remove(ref(db, `rooms/${code}`));
         return;
       }
-      if (hubRoom.players[next]?.online) await onDisconnect(ref(db, `lobbies/${code}/online`)).cancel();
+      if (hubRoom.players[next]?.online) await onDisconnect(ref(db, `lobbies/${code}`)).cancel();
       await set(ref(db, `rooms/${code}/host`), next);
     }
     await remove(ref(db, `rooms/${code}/players/${me}`));

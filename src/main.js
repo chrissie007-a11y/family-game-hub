@@ -2,7 +2,7 @@ import './style.css';
 import './app-mode.css';
 import {
   ref, onValue, update, set, remove, onDisconnect, serverTimestamp, push,
-  query, orderByChild, limitToLast, off, get, child,
+  query, orderByChild, limitToLast, off, get,
 } from 'firebase/database';
 import { db, auth, signIn, signInWithGoogle, signOutToGuest, usingEmulator } from './firebase.js';
 import { colorById, colorKey, freeLook, lookPicker, token, DECK_LEVELS, levelById, GAMES, gameById, CATEGORIES, gameCats } from './data.js';
@@ -20,6 +20,7 @@ import * as golf from './games/golf.js';
 import * as cozy from './games/cozy.js';
 import { keepUpdated } from './update.js';
 import { isApp, isIOS, isAndroid, canInstallNow, watchInstall, installNow, hideInstallCard, showInstallCard, rememberTable, forgetTable, rememberedTable, keepAwake } from './app-mode.js';
+import { LOBBY_MAX_AGE, isAway, isListed, tableStatus } from './tables.js';
 import { esc, newCode, roomLink, brandMark, gameArt } from './ui.js';
 
 export const HUB_NAME = 'My BoardRoom';
@@ -27,7 +28,6 @@ export const HUB_NAME = 'My BoardRoom';
 // and optionally lobbyPanel and defaultSettings. Who Said That? was removed Dec 18.
 const GAME_MODULES = { fillblank, dontsay, lastcard, heist, bingo, rushhour, passhand, outfitduel, wordgrid, land, golf, cozy };
 const playableGames = () => GAMES.filter((g) => g.ready && !g.external && GAME_MODULES[g.id]);
-const LOBBY_MAX_AGE = 8 * 60 * 60 * 1000;
 
 const app = document.getElementById('app');
 
@@ -240,7 +240,7 @@ function watchLobbies() {
 
 // Tables for games that were removed from the hub, or left open for days,
 // are hidden from everyone. When their host opens the hub, they're deleted.
-const listingIsLive = (l) => !!GAME_MODULES[l.game] && Date.now() - (l.createdAt || 0) < LOBBY_MAX_AGE && (l.online ?? 1) > 0;
+const listingIsLive = (l) => !!GAME_MODULES[l.game] && isListed(l);
 const cleanedUp = new Set();
 function cleanUpMyOldTables(list) {
   for (const l of list) {
@@ -267,7 +267,11 @@ function cleanUpMyOldTables(list) {
 function watchPresence() {
   onValue(ref(db, '.info/connected'), (snap) => {
     state.connected = !!snap.val();
-    if (state.connected) { lastListing = ''; markOnline(); }
+    if (state.connected) {
+      lastListing = '';
+      markOnline();
+      if (state.route.name === 'home') findMyTable(); // the app woke up on the home page
+    }
     render();
   });
 }
@@ -336,7 +340,7 @@ function syncLobbyListing() {
   if (room.settings?.private || room.status === 'over') {
     if (lastListing === `hidden:${state.roomCode}`) return;
     lastListing = `hidden:${state.roomCode}`;
-    onDisconnect(ref(db, `lobbies/${state.roomCode}/online`)).cancel().catch(() => {});
+    onDisconnect(ref(db, `lobbies/${state.roomCode}`)).cancel().catch(() => {});
     remove(ref(db, `lobbies/${state.roomCode}`)).catch((e) => console.warn('listing', e));
     return;
   }
@@ -345,22 +349,42 @@ function syncLobbyListing() {
   lastListing = key;
   const lr = ref(db, `lobbies/${state.roomCode}`);
   set(lr, listing).catch((e) => console.warn('listing', e));
-  // If the host's page closes and nobody takes over, hide the table instead of
-  // leaving it listed as "playing now" with players who are long gone.
-  onDisconnect(child(lr, 'online')).set(0).catch(() => {});
+  // If the host's page closes and nobody takes over, the table is listed as
+  // "host stepped away" for a while, then hidden (see tables.js).
+  onDisconnect(lr).update({ online: 0, awayAt: serverTimestamp() }).catch(() => {});
+}
+
+// I host this table and I'm back in the app, but only on the home page: list the
+// table again, as "host stepped away" until someone is actually sitting at it.
+async function relistMyTable(code, room) {
+  if (room.host !== state.uid || room.settings?.private) return;
+  const lr = ref(db, `lobbies/${code}`);
+  const l = (await get(lr)).val();
+  if (l && !isAway(l)) return;
+  const players = Object.values(room.players || {});
+  const online = players.filter((p) => p.online).length;
+  // Someone may have opened the table while we were looking.
+  if (state.route.name !== 'home') return;
+  await set(lr, {
+    game: room.game, name: room.name, hostName: room.players[state.uid].name || '',
+    createdAt: room.createdAt || Date.now(), count: players.length, online,
+    status: room.status === 'lobby' ? 'lobby' : 'playing', deck: room.settings?.deck || 'family',
+    ...(online ? {} : { awayAt: serverTimestamp() }),
+  });
 }
 
 // Still seated somewhere? Offer the way back, since phones close apps in the background.
 async function findMyTable() {
   const code = rememberedTable();
-  state.myTable = null;
+  if (state.myTable?.code !== code) state.myTable = null;
   if (!code) return;
   try {
     const room = (await get(ref(db, `rooms/${code}`))).val();
-    if (!room?.players?.[state.uid] || room.status === 'over' || !GAME_MODULES[room.game]) { forgetTable(code); return; }
+    if (!room?.players?.[state.uid] || room.status === 'over' || !GAME_MODULES[room.game]) { forgetTable(code); state.myTable = null; render(); return; }
     if (state.route.name !== 'home') return;
     state.myTable = { code, name: room.name, game: room.game, status: room.status };
     render();
+    relistMyTable(code, room).catch((e) => console.warn('listing', e));
   } catch { /* offline: ask again next time */ }
 }
 
@@ -598,7 +622,7 @@ function homeScreen() {
           <span class="table-art">${gameArt[g?.art] || ''}</span>
           <span class="grow">
             <span class="table-name">${esc(l.name)}</span>
-            <span class="small muted table-meta">${esc(g?.name || l.game)} · ${l.status === 'lobby' ? 'waiting to start' : 'playing now'} · ${timeAgo(l.createdAt)}</span>
+            <span class="small muted table-meta">${esc(g?.name || l.game)} · ${tableStatus(l)} · ${timeAgo(l.createdAt)}</span>
             <span class="table-tags">${GAME_MODULES[l.game]?.noCardLevel ? '' : `<span class="badge ${esc(l.deck)}">${esc(levelById(l.deck).name)}</span>`}<span class="badge">${icons.people} ${l.count || 1}</span></span>
           </span>
           <span class="btn small primary join-btn">Join</span>
@@ -1044,6 +1068,8 @@ function onRoute() {
   render();
 }
 window.addEventListener('hashchange', onRoute);
+// Tables whose host stepped away drop off the list as time passes.
+setInterval(() => { if (state.route.name === 'home' && state.lobbies.some(isAway)) render(); }, 60000);
 watchInstall(() => render());
 
 render();
