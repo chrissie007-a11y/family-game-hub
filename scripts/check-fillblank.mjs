@@ -22,14 +22,22 @@ for (const [name, cards] of Object.entries({ PROMPTS, ANSWERS })) {
   }
   console.log(name, Object.fromEntries(['family', 'grownups', 'afterdark'].map((l) => [l, cards.filter((c) => c.level === l).length])));
 }
-const HANDS = 120, ROUNDS = 20;
-const shown = { p: new Map(), a: new Map() };
-const first = {};
-for (let g = 1; g <= 20; g++) {
-  const pick = (k, all, n) => freshFirst(k, shuffle(all.filter((c) => !c.kids)), [mySeen()]).slice(0, n);
-  const p = pick('p', PROMPTS, ROUNDS), a = pick('a', ANSWERS, HANDS);
-  for (const [k, l] of [['p', p], ['a', a]]) for (const c of l) { if (shown[k].has(c.id)) first[k] ??= `game ${g}, last seen game ${shown[k].get(c.id)}`; shown[k].set(c.id, g); }
-  p.forEach((c) => record(`g${g}`, { prompt: c.id, hand: a }));
+let now = Date.now();
+const ROUNDS = 20, HANDS = 120;
+const LEVELS = ['family', 'grownups', 'afterdark'];
+// Run one level at a time, as a group that only plays that level: add its name.
+for (const [n, level] of LEVELS.entries()) {
+  if (process.argv[2] && process.argv[2] !== level) continue;
+  const shown = { p: new Map(), a: new Map() };
+  const first = {};
+  const inGame = (c) => LEVELS.indexOf(c.level) <= n && !(level === 'afterdark' && c.kids);
+  for (let g = 1; g <= 30; g++) {
+    now += 1800000;
+    const pick = (k, all, count) => freshFirst(k, shuffle(all.filter(inGame)), [mySeen()]).slice(0, count);
+    const p = pick('p', PROMPTS, ROUNDS), a = pick('a', ANSWERS, HANDS);
+    for (const [k, l] of [['p', p], ['a', a]]) for (const c of l) { if (shown[k].has(c.id)) first[k] ??= g; shown[k].set(c.id, g); }
+    p.forEach((c) => record(now, { prompt: c.id, hand: a }));
+  }
+  console.log(`${level}: ${ROUNDS} rounds and ${HANDS} answers a game. First repeat prompt in game ${first.p}, first repeat answer in game ${first.a}.`);
 }
-console.log(`After Dark, ${ROUNDS} rounds and ${HANDS} answer cards a game. First repeat prompt: ${first.p}. First repeat answer: ${first.a}.`, 'Shared list is', mySeen().length, 'characters.');
 process.exit(bad ? 1 : 0);

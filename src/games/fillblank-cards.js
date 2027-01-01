@@ -6,6 +6,7 @@
 // To drop a card, put its text in RETIRED.
 
 import { MORE_PROMPTS, MORE_ANSWERS } from './fillblank-afterdark.js';
+import { MORE_FAMILY_PROMPTS, MORE_FAMILY_ANSWERS, MORE_GROWNUP_PROMPTS, MORE_GROWNUP_ANSWERS } from './fillblank-more.js';
 
 const prompts = {
   family: [
@@ -178,15 +179,22 @@ const answers = {
 // remembering. Phones begin by counting these as seen, so newer cards come first.
 const FIRST = { prompts: { family: 38, grownups: 28, afterdark: 22 }, answers: { family: 116, grownups: 68, afterdark: 59 } };
 
+prompts.family.push(...MORE_FAMILY_PROMPTS);
+prompts.grownups.push(...MORE_GROWNUP_PROMPTS);
 prompts.afterdark.push(...MORE_PROMPTS);
+answers.family.push(...MORE_FAMILY_ANSWERS);
+answers.grownups.push(...MORE_GROWNUP_ANSWERS);
 answers.afterdark.push(...MORE_ANSWERS);
 
 // Near copies of other cards, no longer dealt.
 const RETIRED = new Set(['Accidentally waving at a stranger', 'Tan lines', 'Skinny jeans and bad decisions', 'Napping in the parking lot', 'Hickeys at a job interview', 'My browser history']);
 
-// Cards about little kids. Fine on their own, left out of After Dark games.
+// Cards about little kids or school. Fine on their own, left out of After Dark games.
 const KIDS = new Set([
   'A suspiciously quiet toddler', 'Hiding snacks from the kids', 'Bribing the kids', 'A burrito the size of a baby',
+  'The boy who ate the whole cake', 'A wobbly tooth', 'The homework I definitely did', 'Eleven cousins in one tent', 'Glue, glitter and no supervision',
+  'The tooth fairy left me ____ instead of money.', 'The bedtime story ended with ____.', 'The substitute teacher quit because of ____.',
+  'The school cafeteria is now serving ____.', 'The class pet is ____.', "The gym teacher's favorite exercise is ____.",
   "Mom's favorite child is whoever brings ____.", 'My kids will need therapy because of ____.', 'The first thing I do when the kids are finally asleep: ____.',
 ]);
 

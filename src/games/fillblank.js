@@ -94,7 +94,7 @@ function noteSeen(ctx) {
   const r = room.round;
   if (!r || !room.players?.[uid]) return;
   const held = hand.key === `${code}/${uid}` && hand.cards ? hand.cards : [];
-  record(`${code}-${room.gameAt || ''}`, { prompt: r.prompt?.id, hand: held, table: r.cards || [] });
+  record(room.gameAt, { prompt: r.prompt?.id, hand: held, table: r.cards || [] });
 }
 
 /* ---------- Lobby panel ---------- */

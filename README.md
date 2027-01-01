@@ -8,7 +8,8 @@ with a blank, everyone plays an answer card from a 7-card hand (or writes their
 own, 3 per game), the judge picks a favorite blind, first to 5/7/10 wins. Host
 picks the card level (Family / Grown-ups / After Dark); family can add their own
 prompt and answer cards. Code: `src/games/fillblank.js`, cards in
-`fillblank-cards.js`, extra After Dark cards in `fillblank-afterdark.js` (add new
+`fillblank-cards.js`, later cards in
+`fillblank-more.js` and `fillblank-afterdark.js` (add new
 cards at the end of a list only; retire cards with `RETIRED`). Phones remember the
 cards they've seen and share the list at `rooms/<code>/players/<uid>/fbSeen`, so the
 host deals unseen cards first (`fillblank-seen.js`). Check card changes with
