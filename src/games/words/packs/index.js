@@ -16,6 +16,7 @@ import dinosaurDays from './dinosaur-days.js';
 import wildWest from './wild-west.js';
 import kitchenTools from './kitchen-tools.js';
 import creepyCrawlies from './creepy-crawlies.js';
+import sportsDay from './sports-day.js';
 
 export const PACKS = [
   desserts,
@@ -31,4 +32,5 @@ export const PACKS = [
   wildWest,
   kitchenTools,
   creepyCrawlies,
+  sportsDay,
 ];
