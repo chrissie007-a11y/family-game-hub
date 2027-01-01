@@ -19,6 +19,7 @@ import * as land from './games/land.js';
 import * as golf from './games/golf.js';
 import * as cozy from './games/cozy.js';
 import { keepUpdated } from './update.js';
+import { takeChat, showChat } from './chat.js';
 import { isApp, isIOS, isAndroid, canInstallNow, watchInstall, installNow, hideInstallCard, showInstallCard, rememberTable, forgetTable, rememberedTable, keepAwake } from './app-mode.js';
 import { LOBBY_MAX_AGE, isAway, isListed, tableStatus } from './tables.js';
 import { esc, newCode, roomLink, brandMark, gameArt } from './ui.js';
@@ -210,15 +211,28 @@ function watchRoom(code) {
   state.roomMissing = false;
   state.ui = {};
   const r = ref(db, `rooms/${code}`);
+  let last = null;
   const cb = onValue(r, (snap) => {
-    state.room = snap.val();
+    const room = snap.val();
+    const chat = takeChat(room);
+    const now = JSON.stringify(room);
+    const same = now === last;
+    last = now;
+    if (same && room) { chatFor(state.room, chat); return; } // only the chat changed: leave the game alone
+    state.room = room;
     state.roomMissing = !snap.exists();
+    chatFor(room, chat);
     afterRoomChange();
     render();
   }, (err) => { console.error(err); state.roomMissing = true; render(); });
   roomUnsub = () => off(r, 'value', cb);
 }
+// Cozy Isles has the chat on its own page (src/cozy-bridge.js).
+function chatFor(room, chat) {
+  showChat(room && !GAME_MODULES[room.game]?.takeover ? { db, room, chat, code: state.roomCode, uid: state.uid } : null);
+}
 function stopRoom() {
+  showChat(null);
   if (roomUnsub) roomUnsub();
   roomUnsub = null;
   state.roomCode = null;

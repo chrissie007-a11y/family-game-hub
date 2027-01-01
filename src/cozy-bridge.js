@@ -19,6 +19,7 @@ import { COLORS, colorById, colorKey, freeLook, lookFill, lookIcon, token } from
 import { brandMark } from './ui.js';
 import { keepUpdated } from './update.js';
 import { keepAwake } from './app-mode.js';
+import { takeChat, showChat } from './chat.js';
 
 const params = new URLSearchParams(location.search);
 const code = (params.get('t') || location.hash.replace(/^#\/?/, '') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
@@ -217,6 +218,7 @@ function syncHub() {
   onDisconnect(lr).update({ online: 0, awayAt: serverTimestamp() }).catch(() => {});
 }
 
+let lastRoom = null;
 function presence() {
   const r = ref(db, `rooms/${code}/players/${me}/online`);
   onValue(ref(db, '.info/connected'), (s) => {
@@ -225,7 +227,14 @@ function presence() {
     set(r, true).catch(() => {});
   });
   onValue(ref(db, `rooms/${code}`), (s) => {
-    hubRoom = s.val();
+    const room = s.val();
+    const chat = takeChat(room);
+    const now = JSON.stringify(room);
+    const same = now === lastRoom;
+    lastRoom = now;
+    showChat(room ? { db, room, chat, code, uid: me } : null);
+    if (same) return; // only the chat changed
+    hubRoom = room;
     if (!hubRoom) return;
     syncHub();
     syncSeat();

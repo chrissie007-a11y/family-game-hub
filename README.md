@@ -170,3 +170,10 @@ Parts for holes: `pad(...)` in `walls` is a bank pad (full-speed bounce),
 `pit(...)` in `launch` is a numbered hole that drops the ball to another spot,
 and a `launch` with `line` is a ramp or a balcony edge (`x0`/`x1` limit it to
 one lane). Raised levels are separate `floors` with a higher `h`.
+
+**Table chat** (built Dec 31, 2026): a tab on the right edge of every table,
+from the waiting room through the whole game, Cozy Isles included. Code:
+`src/chat.js` and `src/chat.css`, called from `src/main.js` and
+`src/cozy-bridge.js`. Messages live under each player's own seat at
+`rooms/<code>/players/<uid>/chat` (last 40 each), so no database rules change.
+`takeChat()` lifts them out of the room first, so a message never redraws a game.
