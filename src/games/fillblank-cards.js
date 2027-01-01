@@ -6,6 +6,7 @@
 // To drop a card, put its text in RETIRED.
 
 import { MORE_PROMPTS, MORE_ANSWERS } from './fillblank-afterdark.js';
+import { AFTERDARK_PROMPTS_2, AFTERDARK_ANSWERS_2 } from './fillblank-afterdark2.js';
 import { MORE_FAMILY_PROMPTS, MORE_FAMILY_ANSWERS, MORE_GROWNUP_PROMPTS, MORE_GROWNUP_ANSWERS } from './fillblank-more.js';
 
 const prompts = {
@@ -181,10 +182,10 @@ const FIRST = { prompts: { family: 38, grownups: 28, afterdark: 22 }, answers: {
 
 prompts.family.push(...MORE_FAMILY_PROMPTS);
 prompts.grownups.push(...MORE_GROWNUP_PROMPTS);
-prompts.afterdark.push(...MORE_PROMPTS);
+prompts.afterdark.push(...MORE_PROMPTS, ...AFTERDARK_PROMPTS_2);
 answers.family.push(...MORE_FAMILY_ANSWERS);
 answers.grownups.push(...MORE_GROWNUP_ANSWERS);
-answers.afterdark.push(...MORE_ANSWERS);
+answers.afterdark.push(...MORE_ANSWERS, ...AFTERDARK_ANSWERS_2);
 
 // Near copies of other cards, no longer dealt.
 const RETIRED = new Set(['Accidentally waving at a stranger', 'Tan lines', 'Skinny jeans and bad decisions', 'Napping in the parking lot', 'Hickeys at a job interview', 'My browser history']);
