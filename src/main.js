@@ -19,7 +19,8 @@ import * as land from './games/land.js';
 import * as golf from './games/golf.js';
 import * as cozy from './games/cozy.js';
 import { keepUpdated } from './update.js';
-import { takeChat, showChat } from './chat.js';
+import { takeChat, showChat, showPlayers } from './chat.js';
+import { eject, isKicked, keepOut, stepOut } from './eject.js';
 import { isApp, isIOS, isAndroid, canInstallNow, watchInstall, installNow, hideInstallCard, showInstallCard, rememberTable, forgetTable, rememberedTable, keepAwake } from './app-mode.js';
 import { LOBBY_MAX_AGE, isAway, isListed, tableStatus } from './tables.js';
 import { esc, newCode, roomLink, brandMark, gameArt } from './ui.js';
@@ -303,6 +304,11 @@ function afterRoomChange() {
   const code = state.roomCode;
   if (!room || !state.uid) return;
   const me = room.players?.[state.uid];
+  if (!me && isKicked(room, state.uid)) {
+    if (!state.ui.kicked) { state.ui.kicked = true; lastOnlineMark = ''; forgetTable(code); stepOut(db, code, state.uid); }
+    return;
+  }
+  state.ui.kicked = false;
   if (me && !state.ui.left) { if (room.status === 'over') forgetTable(code); else rememberTable(code); }
 
   // Join automatically when arriving from a link (profile is already set).
@@ -319,6 +325,7 @@ function afterRoomChange() {
   maybeClaimHost();
   if (room.host === state.uid) {
     syncLobbyListing();
+    keepOut(db, code, room);
     const mod = GAME_MODULES[room.game];
     if (mod?.hostTick) mod.hostTick(gameCtx());
   }
@@ -817,6 +824,7 @@ function seatsBlock(room) {
         <div class="name">${esc(p.name)}${id === state.uid ? ' (you)' : ''}</div>
         <div class="small muted">${id === room.host ? 'Host · ' : ''}${p.online ? 'here' : 'away'}</div>
       </div>
+      ${room.host === state.uid && id !== state.uid ? `<button type="button" class="seat-x" data-action="eject" data-uid="${esc(id)}" aria-label="Remove ${esc(p.name)}">×</button>` : ''}
     </div>`).join('')}
     <button class="seat empty" data-action="share" style="font:inherit;cursor:pointer">+ Invite someone</button>
   </div>`;
@@ -878,6 +886,7 @@ function roomScreen() {
   const room = state.room;
   if (!room) return `${topbar()}<p class="center muted">Opening table ${esc(code)}…</p>`;
   if (!room.players?.[state.uid]) {
+    if (isKicked(room, state.uid)) return `${topbar()}<main class="card stack center" style="max-width:480px;margin:0 auto"><h1>You're no longer at this table</h1><p class="muted">The host removed you from ${esc(room.name)}. If that was a mistake, ask them to let you back in.</p><a class="btn primary" href="#/">Back to ${HUB_NAME}</a></main>`;
     if (state.ui.left) return `${topbar()}<main class="card stack center" style="max-width:480px;margin:0 auto"><h1>You left ${esc(room.name)}</h1><button class="btn primary" data-action="rejoin">Join again</button><a class="linkish" href="#/">Back to ${HUB_NAME}</a></main>`;
     if (room.settings?.locked) return `${topbar()}<main class="card stack center" style="max-width:480px;margin:0 auto"><h1>${esc(room.name)} is closed</h1><p class="muted">The host closed this table to new players. Ask them to reopen it.</p><a class="linkish" href="#/">Back to ${HUB_NAME}</a></main>`;
     return `${topbar()}<p class="center muted">Taking a seat…</p>`;
@@ -890,6 +899,7 @@ function roomScreen() {
   const isHost = room.host === state.uid;
   const foot = `<div class="room-foot">
     ${isHost && room.status !== 'over' ? '<button class="btn small" data-action="end-game">End game for everyone</button>' : ''}
+    ${isHost && room.status !== 'over' ? '<button class="btn small" data-action="players">Remove a player</button>' : ''}
     ${isHost ? `<button class="btn small" data-action="room-lock">${room.settings?.locked ? 'Reopen table' : 'Close table to new players'}</button>` : ''}
     <button class="btn small" data-action="leave">Leave table</button>
   </div>`;
@@ -1052,6 +1062,11 @@ async function handle(act, el) {
       break;
     case 'start': GAME_MODULES[room.game].start(gameCtx()); break;
     case 'leave': leaveTable(); break;
+    case 'players': showPlayers(); break;
+    case 'eject':
+      try { if (await eject(db, state.roomCode, room, el.dataset.uid)) toast('Removed. Close the table to keep new people out.'); }
+      catch (e) { console.error(e); toast("Couldn't remove them. Try again."); }
+      break;
     case 'new-private': state.ui.newPrivate = el.dataset.v === '1'; render(); break;
     case 'room-private': await update(ref(db, `rooms/${state.roomCode}/settings`), { private: el.dataset.v === '1' }); break;
     case 'room-lock': {

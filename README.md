@@ -178,3 +178,10 @@ from the waiting room through the whole game, Cozy Isles included. Code:
 `src/cozy-bridge.js`. Messages live under each player's own seat at
 `rooms/<code>/players/<uid>/chat` (last 40 each), so no database rules change.
 `takeChat()` lifts them out of the room first, so a message never redraws a game.
+
+**Removing a player** (built Dec 31, 2026): the host taps × on a seat in the
+waiting room, or Remove a player during a game (also Players in the chat box, and
+Cozy Isles' Host menu). Code: `src/eject.js`. The name is kept at
+`rooms/<code>/kicked/<uid>`, which keeps that phone out until the host lets them
+back in. No database rules change, so it stops that phone, not a determined
+person on another one: close the table for that.

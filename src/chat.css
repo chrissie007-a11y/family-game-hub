@@ -34,6 +34,16 @@
 .chat-box form button { flex: none; width: 48px; height: 48px; padding: 0; display: grid; place-items: center; border-radius: 50%; background: var(--c-ink); color: #fff; }
 .chat-box form svg { width: 22px; height: 22px; }
 .chat-err { margin: 0; padding: 0 20px 14px; color: #b3261e; font-size: 14px; font-weight: 600; }
+.chat-seats { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 6px 20px calc(20px + env(safe-area-inset-bottom)); }
+.chat-seats ul { margin: 0; padding: 0; list-style: none; }
+.chat-seats li { display: flex; align-items: center; gap: 12px; min-height: 60px; border-bottom: 1px solid var(--c-hair); }
+.chat-seats li > span:not(.token) { flex: 1; min-width: 0; font-weight: 700; overflow-wrap: anywhere; }
+.chat-seats em { font-style: normal; color: var(--c-mute); font-size: 14px; }
+.chat-seats h3 { margin: 18px 0 0; font: 600 14px/1.4 inherit; font-size: 14px; color: var(--c-mute); }
+.chat-seats button { flex: none; min-height: 44px; padding: 0 16px; border-radius: 12px; background: #fff; font-size: 15px; font-weight: 600; box-shadow: inset 0 0 0 1px rgba(21,22,28,.2); }
+.chat-seats button[data-out] { color: #b3261e; }
+.chat-lock { display: flex; align-items: center; gap: 14px; padding-top: 16px; }
+.chat-lock p { flex: 1; margin: 0; font-size: 15px; color: var(--c-mute); }
 @media (min-width: 700px) { .chat-box { left: auto; right: 20px; bottom: 20px; width: 390px; border-radius: 22px; } .chat-shade { background: none; } }
 @keyframes chat-in { from { opacity: 0; transform: translateX(14px); } }
 @keyframes chat-up { from { opacity: 0; transform: translateY(30px); } }

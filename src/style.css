@@ -169,6 +169,9 @@ a.game:hover .play-chip { gap: 10px; }
 .seat.empty:hover { color: var(--ink); border-color: var(--ink); }
 .seat .name { font-weight: 700; overflow-wrap: anywhere; line-height: 1.2; }
 .seat.away { opacity: .5; }
+.seat-x { flex: none; width: 44px; height: 44px; margin: -6px -8px -6px auto; padding: 0; border: 0; border-radius: 12px; background: none; color: var(--muted); font: 400 24px/1 system-ui; cursor: pointer; }
+.seat-x:hover { color: #b3261e; }
+.seat-x:focus-visible { outline: 2px solid var(--accent); }
 
 /* Tables list */
 .tables { display: flex; flex-direction: column; gap: 10px; }

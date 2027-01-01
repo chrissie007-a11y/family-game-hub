@@ -19,7 +19,8 @@ import { COLORS, colorById, colorKey, freeLook, lookFill, lookIcon, token } from
 import { brandMark } from './ui.js';
 import { keepUpdated } from './update.js';
 import { keepAwake } from './app-mode.js';
-import { takeChat, showChat } from './chat.js';
+import { takeChat, showChat, showPlayers } from './chat.js';
+import { eject, isKicked, keepOut, stepOut } from './eject.js';
 
 const params = new URLSearchParams(location.search);
 const code = (params.get('t') || location.hash.replace(/^#\/?/, '') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
@@ -230,12 +231,18 @@ function presence() {
     const room = s.val();
     const chat = takeChat(room);
     const now = JSON.stringify(room);
+    if (room && !room.players?.[me] && isKicked(room, me)) {
+      // Removed by the host: the table page explains.
+      stepOut(db, code, me).then(() => location.replace(hubLink()));
+      return;
+    }
     const same = now === lastRoom;
     lastRoom = now;
     showChat(room ? { db, room, chat, code, uid: me } : null);
     if (same) return; // only the chat changed
     hubRoom = room;
     if (!hubRoom) return;
+    if (isHubHost()) keepOut(db, code, hubRoom);
     syncHub();
     syncSeat();
     drawHubPanel();
@@ -491,5 +498,5 @@ async function boot() {
 boot().catch((e) => { console.error('Cozy Isles could not connect', e); resolveReady(null); });
 
 // The stub in cozy/index.html waits on this.
-window.__cozyBridge = { use: async (name) => (await ready)?.[name] ?? null, code, nextHost, leave, look };
+window.__cozyBridge = { use: async (name) => (await ready)?.[name] ?? null, code, nextHost, leave, look, players: () => showPlayers(), eject: (id) => (isHubHost() && hubRoom?.players?.[id] && id !== me ? eject(db, code, hubRoom, id) : null) };
 if (window.__cozyBridgeWaiting) window.__cozyBridgeWaiting(window.__cozyBridge);
