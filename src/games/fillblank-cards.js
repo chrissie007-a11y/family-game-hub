@@ -1,7 +1,11 @@
 // Fill the Blank card deck. All cards are our own writing.
 // Every card carries a level: family (kid-safe), grownups (cheeky),
 // afterdark (adults only). Only cards at or below the host's level are dealt.
-// Prompts use ____ for the blank.
+// Prompts use ____ for the blank. Each phone remembers the cards it has seen by
+// position, so add new cards at the END of a list and never delete or reorder.
+// To drop a card, put its text in RETIRED.
+
+import { MORE_PROMPTS, MORE_ANSWERS } from './fillblank-afterdark.js';
 
 const prompts = {
   family: [
@@ -170,7 +174,25 @@ const answers = {
   ],
 };
 
-const tag = (obj) => Object.entries(obj).flatMap(([level, list]) => list.map((text, i) => ({ id: `${level}-${i}`, text, level })));
+// How many cards each level had before Dec 31, 2026, when phones started
+// remembering. Phones begin by counting these as seen, so newer cards come first.
+const FIRST = { prompts: { family: 38, grownups: 28, afterdark: 22 }, answers: { family: 116, grownups: 68, afterdark: 59 } };
 
-export const PROMPTS = tag(prompts);
-export const ANSWERS = tag(answers);
+prompts.afterdark.push(...MORE_PROMPTS);
+answers.afterdark.push(...MORE_ANSWERS);
+
+// Near copies of other cards, no longer dealt.
+const RETIRED = new Set(['Accidentally waving at a stranger', 'Tan lines', 'Skinny jeans and bad decisions', 'Napping in the parking lot', 'Hickeys at a job interview', 'My browser history']);
+
+// Cards about little kids. Fine on their own, left out of After Dark games.
+const KIDS = new Set([
+  'A suspiciously quiet toddler', 'Hiding snacks from the kids', 'Bribing the kids', 'A burrito the size of a baby',
+  "Mom's favorite child is whoever brings ____.", 'My kids will need therapy because of ____.', 'The first thing I do when the kids are finally asleep: ____.',
+]);
+
+const tag = (obj, first) => Object.entries(obj).flatMap(([level, list]) => list
+  .map((text, i) => ({ id: `${level}-${i}`, text, level, old: i < first[level], kids: KIDS.has(text) }))
+  .filter((c) => !RETIRED.has(c.text)));
+
+export const PROMPTS = tag(prompts, FIRST.prompts);
+export const ANSWERS = tag(answers, FIRST.answers);

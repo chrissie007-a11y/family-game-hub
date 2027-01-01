@@ -13,6 +13,7 @@
 
 import { ref, update, set, get, remove, push, onValue, off } from 'firebase/database';
 import { PROMPTS, ANSWERS } from './fillblank-cards.js';
+import { record, mySeen, freshFirst } from './fillblank-seen.js';
 import { token, levelById, DECK_LEVELS, freeLook } from '../data.js';
 import { esc, shuffle } from '../ui.js';
 import './fillblank.css';
@@ -75,10 +76,32 @@ function watchHand(ctx) {
   return null;
 }
 
+/* ---------- Cards this phone has seen ---------- */
+
+// Between games, share this phone's list so the host can deal fresh cards.
+let sent = '';
+function shareSeen(ctx) {
+  const { db, room, code, uid } = ctx;
+  const me = room.players?.[uid];
+  const text = mySeen();
+  if (!me || (me.fbSeen || '') === text || sent === `${code} ${text}`) return;
+  sent = `${code} ${text}`;
+  set(ref(db, `rooms/${code}/players/${uid}/fbSeen`), text).catch(() => { sent = ''; });
+}
+
+function noteSeen(ctx) {
+  const { room, code, uid } = ctx;
+  const r = room.round;
+  if (!r || !room.players?.[uid]) return;
+  const held = hand.key === `${code}/${uid}` && hand.cards ? hand.cards : [];
+  record(`${code}-${room.gameAt || ''}`, { prompt: r.prompt?.id, hand: held, table: r.cards || [] });
+}
+
 /* ---------- Lobby panel ---------- */
 
 export function lobbyPanel(ctx) {
   const { room, isHost } = ctx;
+  shareSeen(ctx);
   const target = room.settings?.target || defaultSettings.target;
   const custom = Object.values(room.custom || {});
   const kind = ctx.ui.fbKind || 'answer';
@@ -114,29 +137,38 @@ export function lobbyPanel(ctx) {
 
 /* ---------- Host: deal, collect, reveal ---------- */
 
-function buildDecks(room) {
+function buildDecks(room, uid) {
   const max = rankOf(room.settings?.deck || 'family');
   const fits = (c) => rankOf(c.level) <= max;
+  const dealt = (c) => fits(c) && !(c.kids && max >= rankOf('afterdark'));
   const custom = Object.entries(room.custom || {}).filter(([, c]) => fits(c));
-  const answers = shuffle([
-    ...ANSWERS.filter(fits).map((c) => ({ id: c.id, text: c.text })),
-    ...custom.filter(([, c]) => c.kind !== 'prompt').map(([id, c]) => ({ id: `x-${id}`, text: c.text, by: c.by })),
-  ]);
-  // Family-written prompts come up early, mixed in with the deck.
+  const seen = Object.entries(room.players || {}).map(([u, p]) => (u === uid ? mySeen() : p.fbSeen || ''));
+  const answers = freshFirst('a', shuffle(ANSWERS.filter(dealt)), seen).map((c) => ({ id: c.id, text: c.text }));
+  // Family-written answers go in the part of the deck this game will reach.
+  const reach = Math.min(answers.length, (seen.length + 1) * HAND * 2);
+  for (const [id, c] of shuffle(custom.filter(([, x]) => x.kind !== 'prompt'))) {
+    answers.splice(Math.floor(Math.random() * (reach + 1)), 0, { id: `x-${id}`, text: c.text, by: c.by });
+  }
+  // Family-written prompts come up early, mixed in with the deck. Ones this
+  // table already had go to the very end.
   const fam = shuffle(custom.filter(([, c]) => c.kind === 'prompt').map(([id, c]) => ({ id: `x-${id}`, text: c.text, level: c.level, by: c.by })));
-  const deck = shuffle(PROMPTS.filter(fits).map((c) => ({ id: c.id, text: c.text, level: c.level })));
+  const had = fam.filter((c) => room.customUsed?.[c.id]);
+  const extra = fam.filter((c) => !room.customUsed?.[c.id]);
+  const deck = freshFirst('p', shuffle(PROMPTS.filter(dealt)), seen).map((c) => ({ id: c.id, text: c.text, level: c.level }));
   const prompts = [];
-  while (fam.length || deck.length) {
-    if (fam.length) prompts.push(fam.shift());
+  while (extra.length || deck.length) {
+    if (extra.length) prompts.push(extra.shift());
     if (deck.length) prompts.push(deck.shift());
     if (deck.length) prompts.push(deck.shift());
   }
-  return { answers, prompts };
+  return { answers, prompts: [...prompts, ...had] };
 }
+// Remember that this table has had a family-written prompt.
+const usedUp = (prompt) => (prompt.id.startsWith('x-') ? { [`customUsed/${prompt.id}`]: true } : {});
 
 export async function start(ctx) {
   const { db, room, code } = ctx;
-  const { answers, prompts } = buildDecks(room);
+  const { answers, prompts } = buildDecks(room, ctx.uid);
   const order = playersOf(room).map(([uid]) => uid);
   const hands = {};
   const dealt = {};
@@ -146,6 +178,7 @@ export async function start(ctx) {
   await set(ref(db, `private/${code}`), { hands, deck: { answers, prompts } });
   await update(ref(db, `rooms/${code}`), {
     status: 'play', scores: Object.fromEntries(order.map((u) => [u, 0])), dealt,
+    gameAt: Date.now(), ...usedUp(prompt),
     round: { n: 1, rid: newRid(1), judge, prompt }, done: null, pick: null, history: null,
   });
   for (const uid of order) set(ref(db, `rooms/${code}/players/${uid}/writeIns`), null).catch(() => {});
@@ -308,7 +341,7 @@ async function nextRound(ctx) {
   let judge = order[0];
   for (let k = 1; k <= all.length; k++) { const u = all[(i + k) % all.length]; if (order.includes(u)) { judge = u; break; } }
   const n = room.round.n + 1;
-  await update(ref(db, `rooms/${code}`), { status: 'play', done: null, pick: null, round: { n, rid: newRid(n), judge, prompt } });
+  await update(ref(db, `rooms/${code}`), { status: 'play', done: null, pick: null, round: { n, rid: newRid(n), judge, prompt }, ...usedUp(prompt) });
 }
 
 async function skipPrompt(ctx) {
@@ -318,7 +351,7 @@ async function skipPrompt(ctx) {
   if (!prompts.length) { ctx.toast('No more prompt cards at this level.'); return; }
   const prompt = prompts.shift();
   await set(deckRef, prompts);
-  await update(ref(db, `rooms/${code}`), { done: null, round: { ...room.round, rid: newRid(room.round.n), prompt, cards: null } });
+  await update(ref(db, `rooms/${code}`), { done: null, round: { ...room.round, rid: newRid(room.round.n), prompt, cards: null }, ...usedUp(prompt) });
 }
 
 /* ---------- Player actions ---------- */
@@ -615,6 +648,9 @@ function overScreen(ctx) {
 
 export function render(ctx) {
   const s = ctx.room.status;
+  watchHand(ctx);
+  noteSeen(ctx);
+  if (s === 'over') shareSeen(ctx);
   if (s === 'play') return playScreen(ctx);
   if (s === 'judge') return judgeScreen(ctx);
   if (s === 'reveal') return revealScreen(ctx);
