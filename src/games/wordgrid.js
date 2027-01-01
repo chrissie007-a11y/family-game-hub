@@ -2,12 +2,13 @@
 // time before the clock runs out. Words are chains of touching tiles (side
 // or corner), each tile used once per word. Drag across the tiles, tap them
 // one by one, or type the word. The host picks how shared words score: nothing
-// (classic), or 1 point each whatever their length.
+// (classic), 1 point each, or their normal points. A word only one player
+// found scores double, unless the host turns that off.
 // Colors: green = counted, red = not a real word, amber = anything else
 // (too short, already found, not on the board). Blue = still tracing.
 //
 // Data:
-//   rooms/<code>/wg       host only: { n, size, min, shared, board, startsAt, endsAt,
+//   rooms/<code>/wg       host only: { n, size, min, shared, x, board, startsAt, endsAt,
 //                          phase: 'play' | 'scored', total, best, res, totals }
 //     res[uid].w is 'word:points' or, for a shared word, 'word:points:s'
 //   private/<code>/guesses/<uid>  each player's words so far: { n, w: 'cat dog' }
@@ -37,8 +38,16 @@ const minFor = (room) => {
   if (pick === 3 || pick === 4) return pick;
   return (room.settings?.size || defaultSettings.size) === 5 ? 4 : 3;
 };
-// What a word is worth when more than one player found it: 0 (classic) or 1.
-const sharedFor = (room) => (Number(room.settings?.shared) === 1 ? 1 : 0);
+// What a word is worth when more than one player found it: 0 (classic), 1, or
+// FULL for its normal points.
+const FULL = 9;
+const sharedFor = (room) => { const n = Number(room.settings?.shared); return n === 1 || n === FULL ? n : 0; };
+const sharedPts = (shared, w) => (shared === FULL ? points(w) : shared || 0);
+// What a word only one player found is multiplied by. Playing alone, every
+// word is unique, so nothing is doubled.
+const doubleOn = (room) => room.settings?.unique !== 1;
+const timesFor = (room) => (doubleOn(room) && Object.keys(room.players || {}).length > 1 ? 2 : 1);
+const SHARED_RULE = { 0: 'score nothing', 1: 'score 1 point each', [FULL]: 'score their normal points' };
 const COUNT_IN = 3000;
 const GRACE = 2500; // after the clock, wait for the last words to arrive
 
@@ -63,7 +72,7 @@ export function lobbyPanel(ctx) {
   const shared = sharedFor(room);
   return `
     <h2>Word Grid</h2>
-    <p class="muted">Everyone gets the same grid of letters and the same clock. Find words by chaining tiles that touch, side or corner, using each tile once. Drag across the tiles, tap them one at a time, or just type. ${shared ? 'A word someone else also found is worth just 1 point, however long it is' : "A word someone else also found doesn't count"}, so hunt for the long, odd ones.</p>
+    <p class="muted">Everyone gets the same grid of letters and the same clock. Find words by chaining tiles that touch, side or corner, using each tile once. Drag across the tiles, tap them one at a time, or just type. ${doubleOn(room) ? '<strong>A word nobody else finds scores double.</strong> ' : ''}Words more than one player finds ${SHARED_RULE[shared]}, so hunt for the long, odd ones.</p>
     <div class="wg-points" aria-label="Points by word length">
       <span><b>1</b>${min === 3 ? '3 or 4' : '4'} letters</span><span><b>2</b>5 letters</span><span><b>3</b>6 letters</span><span><b>5</b>7 letters</span><span><b>11</b>8 or more</span>
     </div>
@@ -75,11 +84,13 @@ export function lobbyPanel(ctx) {
       <div class="row" style="gap:6px">${[3, 4].map((n) => `<button type="button" class="chip" data-action="wg-minlen" data-n="${n}" aria-pressed="${n === min}" style="padding:6px 14px">${n} letters</button>`).join('')}</div>
       <p class="small muted">Words of ${min} letters or more count.</p></div>
     <div class="stack" style="gap:8px"><strong>Words more than one player finds</strong>
-      <div class="row" style="gap:6px">${[[0, 'No points (classic)'], [1, '1 point each']].map(([n, l]) => `<button type="button" class="chip" data-action="wg-shared" data-n="${n}" aria-pressed="${n === shared}" style="padding:6px 14px">${l}</button>`).join('')}</div>
-      <p class="small muted">${shared ? 'Everyone who found a shared word gets 1 point, no matter how long it is.' : 'Shared words are struck out and score nothing.'}</p></div>
+      <div class="row" style="gap:6px">${[[0, 'No points'], [1, '1 point each'], [FULL, 'Normal points']].map(([n, l]) => `<button type="button" class="chip" data-action="wg-shared" data-n="${n}" aria-pressed="${n === shared}" style="padding:6px 14px">${l}</button>`).join('')}</div>
+      <p class="small muted">${shared === FULL ? 'Everyone who found a shared word gets its usual points.' : shared ? 'Everyone who found a shared word gets 1 point, no matter how long it is.' : 'Shared words are struck out and score nothing.'}</p></div>
+    <div class="stack" style="gap:8px"><strong>Words only one player finds</strong>
+      <div class="row" style="gap:6px">${[[2, 'Double points'], [1, 'Normal points']].map(([n, l]) => `<button type="button" class="chip" data-action="wg-unique" data-n="${n}" aria-pressed="${(n === 2) === doubleOn(room)}" style="padding:6px 14px">${l}</button>`).join('')}</div></div>
     <div class="stack" style="gap:8px"><strong>Time each round</strong>
       <div class="row" style="gap:6px">${ROUND_MINS.map((n) => `<button type="button" class="chip" data-action="wg-mins" data-n="${n}" aria-pressed="${n === mins}" style="padding:6px 14px">${minsLabel(n)}</button>`).join('')}</div></div>`
-    : `<p><strong>${size === 5 ? '5 × 5 big board' : '4 × 4 board'}, words of ${min} letters or more.</strong> ${minsLabel(mins)} a round. ${shared ? 'Shared words score 1 point each.' : 'Shared words score nothing.'}</p>`}
+    : `<p><strong>${size === 5 ? '5 × 5 big board' : '4 × 4 board'}, words of ${min} letters or more.</strong> ${minsLabel(mins)} a round. ${doubleOn(room) ? 'Unique words score double. ' : ''}Shared words ${SHARED_RULE[shared]}.</p>`}
     <p class="small muted">Words are checked against ENABLE, the free word list that word games use in place of the official Scrabble dictionary.</p>`;
 }
 
@@ -98,7 +109,7 @@ async function newRound(ctx, keepTotals) {
   await update(ref(db, `rooms/${code}`), {
     status: 'play', gameAt: Date.now(),
     wg: {
-      n, size, min, shared: sharedFor(room), board, total: words.size,
+      n, size, min, shared: sharedFor(room), x: timesFor(room), board, total: words.size,
       startsAt: t + COUNT_IN, endsAt: t + COUNT_IN + mins * 60000,
       phase: 'play', totals: keepTotals ? room.wg?.totals || null : null,
     },
@@ -154,7 +165,7 @@ async function scoreRound() {
       let p = 0;
       const parts = l.sort((a, b) => b.length - a.length || a.localeCompare(b)).map((w) => {
         const dup = count.get(w) > 1;
-        const pts = dup ? (wg.shared || 0) : points(w);
+        const pts = dup ? sharedPts(wg.shared, w) : points(w) * (wg.x || 1);
         p += pts;
         return `${w}:${pts}${dup ? ':s' : ''}`;
       });
@@ -184,6 +195,7 @@ export async function handle(act, el, ctx) {
     case 'wg-mins': await update(ref(db, `rooms/${code}/settings`), { mins: Number(el.dataset.n) }); break;
     case 'wg-minlen': await update(ref(db, `rooms/${code}/settings`), { minLen: Number(el.dataset.n) }); break;
     case 'wg-shared': await update(ref(db, `rooms/${code}/settings`), { shared: Number(el.dataset.n) }); break;
+    case 'wg-unique': await update(ref(db, `rooms/${code}/settings`), { unique: Number(el.dataset.n) }); break;
     case 'wg-next':
       if (ctx.isHost && room.wg?.phase === 'scored') {
         el.disabled = true;
@@ -294,12 +306,13 @@ function createPlay(ctx) {
     msgTimer = setTimeout(() => { if (!path.length) { w.className = 'wg-word'; $('.wg-letters').textContent = ''; $('.wg-msg').textContent = ''; } }, 1600);
   }
 
+  const worth = (w) => points(w) * (ctx.room.wg.x || 1); // if nobody else finds it
   function drawList() {
-    const pts = found.reduce((s, w) => s + points(w), 0);
+    const pts = found.reduce((s, w) => s + worth(w), 0);
     $('.wg-count').textContent = found.length;
     $('.wg-pts').textContent = pts;
     $('.wg-list').innerHTML = found.length
-      ? [...found].reverse().map((w) => `<li><span>${esc(w.toUpperCase())}</span><em>${points(w)}</em></li>`).join('')
+      ? [...found].reverse().map((w) => `<li><span>${esc(w.toUpperCase())}</span><em>${worth(w)}</em></li>`).join('')
       : `<li class="wg-empty">Nothing yet. Words of ${min} letters or more count.</li>`;
   }
 
@@ -330,7 +343,7 @@ function createPlay(ctx) {
     if (w.length < min) return tell(`Words need ${min} letters or more`, 'meh');
     found.push(w);
     try { localStorage.setItem(storeKey, JSON.stringify(found)); } catch {}
-    tell(`+${points(w)}`, 'good');
+    tell(`+${worth(w)}`, 'good');
     drawList();
     if (!flushTimer) flushTimer = setTimeout(flush, 800);
   }
@@ -546,7 +559,7 @@ function playScreen(ctx) {
         ${standingsList(ctx, 'Scores so far')}
         <div class="wg-panel wg-how"><h2>How to play</h2>
           <p>Drag across touching tiles, side or corner, and let go. Or tap tiles one by one and tap the last one again. On a keyboard, just type and press Enter.</p>
-          <p>Each tile once per word. Words of ${ctx.room.wg.min} letters or more. ${ctx.room.wg.shared ? 'Words someone else also finds score 1 point, whatever their length.' : 'Words someone else also finds score nothing.'}</p>
+          <p>Each tile once per word. Words of ${ctx.room.wg.min} letters or more. ${ctx.room.wg.x > 1 ? '<b>Words nobody else finds score double.</b> ' : ''}Words more than one player finds ${SHARED_RULE[ctx.room.wg.shared || 0]}.</p>
           <p><b class="wg-key good">Green</b> is a real word. <b class="wg-key bad">Red</b> isn't a word.</p>
         </div>
       </aside>
@@ -574,10 +587,10 @@ function resultsScreen(ctx) {
               : '<p class="small muted">No words this round.</p>'}
           </div>`;
         }).join('')}</div>
-        <p class="small muted wg-legend">${wg.shared ? '<span class="wg-sharedkey">DASHED</span> words were found by more than one player, so they score 1 point each.' : '<span class="wg-dupkey">STRUCK</span> words were found by more than one player, so they score nothing.'}</p>
+        <p class="small muted wg-legend">${wg.x > 1 ? 'Words only one player found scored double. ' : ''}${wg.shared ? `<span class="wg-sharedkey">DASHED</span> words were found by more than one player, so they ${SHARED_RULE[wg.shared]}.` : '<span class="wg-dupkey">STRUCK</span> words were found by more than one player, so they score nothing.'}</p>
         ${wg.best?.length ? `<div class="wg-panel"><h2>Nobody found</h2>
           <p class="small muted">This board had ${wg.total} words. You found ${wg.found || 0} between you. The longest ones nobody spotted:</p>
-          <ul class="wg-chips best">${wg.best.map((w) => `<li>${esc(w.toUpperCase())}<em>${points(w)}</em></li>`).join('')}</ul></div>` : ''}
+          <ul class="wg-chips best">${wg.best.map((w) => `<li>${esc(w.toUpperCase())}<em>${points(w) * (wg.x || 1)}</em></li>`).join('')}</ul></div>` : ''}
       </section>
       <aside class="wg-side">
         ${miniBoard(wg)}
