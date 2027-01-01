@@ -9,7 +9,11 @@ import { esc } from '../ui.js';
 export const noCardLevel = true;
 export const defaultSettings = {};
 
-export const islandLink = (code) => `./cozy/?t=${encodeURIComponent(code)}`;
+// The build stamp makes a new address after each update, so a phone never opens
+// an older saved copy of the island.
+/* global __BUILD__ */
+const stamp = typeof __BUILD__ === 'undefined' ? '' : __BUILD__;
+export const islandLink = (code) => `./cozy/?t=${encodeURIComponent(code)}${stamp ? `&v=${stamp}` : ''}`;
 
 // Not used (the island has the lobby), but the hub expects a start.
 export async function start() {}

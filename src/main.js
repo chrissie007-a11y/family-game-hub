@@ -20,6 +20,7 @@ import * as golf from './games/golf.js';
 import * as cozy from './games/cozy.js';
 import { keepUpdated } from './update.js';
 import { takeChat, showChat, showPlayers } from './chat.js';
+import { HERE, hiding, iAmHere, setHiding, watchHere, whoIsHere } from './here.js';
 import { eject, isKicked, keepOut, stepOut } from './eject.js';
 import { isApp, isIOS, isAndroid, canInstallNow, watchInstall, installNow, hideInstallCard, showInstallCard, rememberTable, forgetTable, rememberedTable, keepAwake } from './app-mode.js';
 import { LOBBY_MAX_AGE, isAway, isListed, tableStatus } from './tables.js';
@@ -223,6 +224,7 @@ function watchRoom(code) {
     state.room = room;
     state.roomMissing = !snap.exists();
     chatFor(room, chat);
+    tellHere();
     afterRoomChange();
     render();
   }, (err) => { console.error(err); state.roomMissing = true; render(); });
@@ -278,10 +280,22 @@ function cleanUpMyOldTables(list) {
   }
 }
 
+// Keep my entry in "On the site now" in step with what I'm doing.
+function tellHere() {
+  if (!state.uid) return;
+  const room = state.room;
+  const seated = state.route.name === 'room' && room?.players?.[state.uid];
+  iAmHere({
+    db, uid: state.uid, online: state.connected, profile: state.profile,
+    place: seated ? { game: room.game, status: room.status, code: state.roomCode, name: room.name, open: !room.settings?.private && !room.settings?.locked && room.status !== 'over' } : null,
+  });
+}
+
 // Keep my seat marked online while this page is open.
 function watchPresence() {
   onValue(ref(db, '.info/connected'), (snap) => {
     state.connected = !!snap.val();
+    tellHere();
     if (state.connected) {
       lastListing = '';
       markOnline();
@@ -607,6 +621,23 @@ function appTabs() {
   </nav>`;
 }
 
+function hereCard() {
+  const list = whoIsHere();
+  const open = !!state.ui.hereOpen;
+  const where = (p) => {
+    if (!p.game) return 'Looking around';
+    const g = gameById(p.game)?.name || 'a game';
+    return `${p.playing ? 'Playing' : 'Waiting to play'} ${g}${p.table ? ` · ${p.table}` : ''}`;
+  };
+  return `<section class="card here pop">
+    <button type="button" class="here-top" data-action="here" aria-expanded="${open}">
+      <span class="pulse"></span><strong>On the site now</strong><span class="here-faces" aria-hidden="true">${list.slice(0, 5).map((p) => token(p.color, 28)).join('')}</span><b>${list.length}</b><span class="here-arrow" aria-hidden="true">${open ? '−' : '+'}</span>
+    </button>
+    ${open ? `<ul>${list.map((p) => `<li>${token(p.color, 36)}<span class="grow"><strong>${esc(p.name)}${p.id === state.uid ? ' (you)' : ''}</strong><span class="small muted">${esc(where(p))}</span></span>${p.code && p.id !== state.uid ? `<a class="btn small" href="#/r/${esc(p.code)}">Join</a>` : ''}</li>`).join('') || '<li class="muted">Nobody is showing right now.</li>'}</ul>
+      <div class="here-foot"><span class="small muted">${hiding() ? "You're hidden. Nobody sees you in this list." : 'Everyone on the site can see this list. Private tables are never named.'}</span><button type="button" class="btn small" data-action="here-hide">${hiding() ? 'Show me' : 'Hide me'}</button></div>` : ''}
+  </section>`;
+}
+
 function homeScreen() {
   const p = state.profile;
   const fresh = state.lobbies.filter(listingIsLive);
@@ -652,6 +683,8 @@ function homeScreen() {
         : `<div class="empty">${emptyTable}<p><strong>It's quiet in here.</strong><br><span class="muted small">Start a table and it will show up for everyone.</span></p></div>`}
       <p class="tip">${icons.chat} Share a table's link in the family group chat and everyone can jump straight in.</p>
     </section>
+
+    ${hereCard()}
 
     <section class="games-wrap">
       <div class="section-head"><div><p class="kicker">The collection</p><h2>Games</h2></div></div>
@@ -1014,6 +1047,7 @@ async function handle(act, el) {
       if (!name) { toast('Type your name first.'); return; }
       const color = state.ui.pickColor || state.profile?.color || 'blue';
       saveProfile({ name, color });
+      tellHere();
       state.ui.pickColor = null;
       window.scrollTo(0, 0);
       if (state.route.name === 'room') { afterRoomChange(); render(); }
@@ -1063,6 +1097,8 @@ async function handle(act, el) {
     case 'start': GAME_MODULES[room.game].start(gameCtx()); break;
     case 'leave': leaveTable(); break;
     case 'players': showPlayers(); break;
+    case 'here': state.ui.hereOpen = !state.ui.hereOpen; render(); break;
+    case 'here-hide': setHiding(!hiding()); render(); break;
     case 'eject':
       try { if (await eject(db, state.roomCode, room, el.dataset.uid)) toast('Removed. Close the table to keep new people out.'); }
       catch (e) { console.error(e); toast("Couldn't remove them. Try again."); }
@@ -1090,9 +1126,11 @@ async function handle(act, el) {
 
 function onRoute() {
   state.route = parseRoute();
+  if (state.route.name === 'room' && state.route.code === HERE) { go('/'); return; } // not a table
   if (state.route.name === 'room') watchRoom(state.route.code);
   else stopRoom();
   if (state.route.name === 'home') { watchLobbies(); if (state.uid) findMyTable(); }
+  tellHere();
   window.scrollTo(0, 0);
   render();
 }
@@ -1109,6 +1147,7 @@ signIn().then(async (user) => {
   const t = sessionStorage.getItem('hub.toast');
   if (t) { sessionStorage.removeItem('hub.toast'); setTimeout(() => toast(t), 300); }
   watchPresence();
+  watchHere({ db, uid: state.uid }, () => { if (state.route.name === 'home') render(); });
   onRoute();
 }).catch((e) => {
   console.error(e);

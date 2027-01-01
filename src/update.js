@@ -9,7 +9,7 @@ const TRIED = 'hub.updated';
 
 export function freshen() {
   // Ask past the browser's saved copy of the page, then reload.
-  return fetch(location.pathname, { cache: 'reload' }).catch(() => {}).then(() => location.reload());
+  return fetch(location.pathname + location.search, { cache: 'reload' }).catch(() => {}).then(() => location.reload());
 }
 
 export function keepUpdated({ base = './', safe }) {

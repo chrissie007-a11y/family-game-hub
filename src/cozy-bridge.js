@@ -20,6 +20,7 @@ import { brandMark } from './ui.js';
 import { keepUpdated } from './update.js';
 import { keepAwake } from './app-mode.js';
 import { takeChat, showChat, showPlayers } from './chat.js';
+import { iAmHere } from './here.js';
 import { eject, isKicked, keepOut, stepOut } from './eject.js';
 
 const params = new URLSearchParams(location.search);
@@ -219,11 +220,19 @@ function syncHub() {
   onDisconnect(lr).update({ online: 0, awayAt: serverTimestamp() }).catch(() => {});
 }
 
+let connected = false;
+// "On the site now" on the home page.
+function tellHere() {
+  const at = hubRoom?.players?.[me];
+  if (at) iAmHere({ db, uid: me, online: connected, profile: at, place: { game: 'cozy', status: hubRoom.status, code, name: hubRoom.name, open: !hubRoom.settings?.private && !hubRoom.settings?.locked && hubRoom.status !== 'over' } });
+}
 let lastRoom = null;
 function presence() {
   const r = ref(db, `rooms/${code}/players/${me}/online`);
   onValue(ref(db, '.info/connected'), (s) => {
-    if (!s.val()) return;
+    connected = !!s.val();
+    tellHere();
+    if (!connected) return;
     onDisconnect(r).set(false).catch(() => {});
     set(r, true).catch(() => {});
   });
@@ -242,6 +251,7 @@ function presence() {
     if (same) return; // only the chat changed
     hubRoom = room;
     if (!hubRoom) return;
+    tellHere();
     if (isHubHost()) keepOut(db, code, hubRoom);
     syncHub();
     syncSeat();

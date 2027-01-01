@@ -185,3 +185,9 @@ Cozy Isles' Host menu). Code: `src/eject.js`. The name is kept at
 `rooms/<code>/kicked/<uid>`, which keeps that phone out until the host lets them
 back in. No database rules change, so it stops that phone, not a determined
 person on another one: close the table for that.
+
+**On the site now** (built Dec 31, 2026): a card on the home page listing who has
+the site open and what they're doing, with Join for open tables. Private and
+closed tables are never named, and anyone can hide themselves. Code:
+`src/here.js`. Entries live at `rooms/OIOI/players/<uid>` (a reserved code real
+tables never get) and are deleted when a phone disconnects. No rules change.
