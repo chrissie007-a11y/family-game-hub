@@ -18,7 +18,7 @@ export const GAMES = [
   {
     id: 'cozy', name: 'Cozy Isles', ready: true,
     blurb: 'Build roads and towns on a cute island, trade with each other, and play with your house rules.',
-    meta: '2 to 6 players · 60 min', art: 'island', grad: 'linear-gradient(135deg, #3fd0c2 0%, #12a39a 45%, #0b6f74 100%)',
+    meta: '2 to 7 players · 60 min', art: 'island', grad: 'linear-gradient(135deg, #3fd0c2 0%, #12a39a 45%, #0b6f74 100%)',
   },
   {
     id: 'lastcard', name: 'Last Card', ready: true,

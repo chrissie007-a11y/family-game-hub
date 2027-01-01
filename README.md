@@ -19,6 +19,7 @@ answers the game's `window.claude.use('db' | 'user' | 'room')` calls with Fireba
 under `cozy/<table code>`; only players seated at that My BoardRoom table can read or
 write it. `src/games/cozy.js` is the hub table and the Go to the island button.
 To change the game, edit `cozy/index.html` (its one big inline script).
+It seats up to 7 (`MAXP`): 19 tiles for 2 to 4, 30 for 5 or 6, 37 for 7.
 **Customer Bingo** (built Dec 19, 2026): a shift-long bingo card for retail
 coworkers, in a made-up preppy "Dockside" look (navy, red, white). Each player's
 5 by 5 card is dealt from the room seed and their id, marks live in
