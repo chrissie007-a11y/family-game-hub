@@ -331,3 +331,32 @@ button.ph-item:hover .ph-obj { transform: translateY(-3px); }
 .t-garden .ph-plate { top: 86%; height: 12px; width: 70%; border-radius: 50%; background: rgba(90,60,30,.25); box-shadow: none; }
 .t-garden.arriving .ph-lane { animation: none; }
 .t-garden .ph-lane-items { inset: 0 12px 12px; }
+
+/* ---------- Where the points came from ---------- */
+.ph-who { display: flex; flex-wrap: wrap; gap: 8px; }
+.ph-who .chip { min-height: 44px; cursor: pointer; }
+.ph-points { border-top: 1px solid var(--hair); padding-top: 16px; }
+.ph-sheet { display: flex; flex-direction: column; gap: 10px; padding-top: 12px; border-top: 1px solid var(--hair); }
+.ph-sheet h3, .ph-sum { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.ph-sheet h3 b { font-family: 'Fraunces', Georgia, serif; font-size: 22px; }
+.ph-sum { border-top: 2px solid var(--ink); padding-top: 12px; font-weight: 800; }
+.ph-sum b { font-family: 'Fraunces', Georgia, serif; font-size: 30px; line-height: 1; }
+.ph-lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
+.ph-lines li { display: flex; align-items: center; gap: 10px; }
+.ph-lines .grow { flex: 1; min-width: 0; }
+.ph-lines small { display: block; font-size: 13px; color: var(--muted); }
+.ph-lines li > b { font-size: 16px; font-variant-numeric: tabular-nums; }
+.ph-lines.t-sweets .ph-dot { background: #ffeef2; }
+.ph-lines.t-closet .ph-dot { background: #f3eafd; }
+.ph-lines.t-pets .ph-dot { background: #e6f3ff; }
+.ph-lines.t-garden .ph-dot { background: #eaf6df; }
+.ph-lines.t-treasure .ph-dot { background: #fbefd5; }
+.ph-final caption { font-weight: 800; text-align: left; padding: 0 6px 6px; }
+.ph-final abbr { text-decoration: none; }
+.ph-final tr.first > * { background: #fbf0d9; }
+.ph-nm { overflow: hidden; text-overflow: ellipsis; max-width: 30vw; }
+@media (max-width: 560px) {
+  .ph-table:not(.ph-final) .ph-nm { max-width: 62px; }
+  .ph-table:not(.ph-final) th, .ph-table:not(.ph-final) td { padding: 8px 1px; }
+  .ph-table thead th:last-child { letter-spacing: 0; }
+}

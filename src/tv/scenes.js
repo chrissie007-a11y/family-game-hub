@@ -16,7 +16,7 @@ import { TILES, PAWNS, KIND_NAME, rotPoint, unkey } from '../games/landtiles.js'
 import { DEFS_SVG, tileUse, tileCard, pawn } from '../games/landart.js';
 import { themeOf } from '../games/passhand-themes.js';
 import { scoreCabinet, KIND_ORDER, ROUNDS } from '../games/passhand-cards.js';
-import { card as snagCard } from '../games/passhand.js';
+import { card as snagCard, finalRows, sheetOf } from '../games/passhand.js';
 import { JOSH, josh } from '../games/fillblank.js';
 import * as golf from '../games/golf.js';
 
@@ -111,15 +111,15 @@ export function lobby(ctx) {
 
 /* ---------- Game over, the same for every game ---------- */
 
-function podium(ctx, rows, { unit = '', winners, note = '' } = {}) {
+function podium(ctx, rows, { unit = '', winners, note = '', extra = '' } = {}) {
   const best = rows[0]?.big ?? 0;
   const won = winners || rows.filter((r) => r.big === best && best > 0);
   const { room } = ctx;
-  return `<div class="t-screen t-over g-${room.game}">${top(ctx, esc(room.name))}<div class="t-podium">
-    <section><div class="t-champs">${won.slice(0, 4).map((w) => `<span data-in="win-${w.u}">${token(w.p.color, won.length > 2 ? 170 : 250)}</span>`).join('')}</div>
+  return `<div class="t-screen t-over g-${room.game}">${top(ctx, esc(room.name))}<div class="t-podium${extra ? ' wide' : ''}">
+    <section><div class="t-champs">${won.slice(0, 4).map((w) => `<span data-in="win-${w.u}">${token(w.p.color, extra ? 120 : won.length > 2 ? 170 : 250)}</span>`).join('')}</div>
       <h1>${won.length ? `${list(won.map((w) => esc(w.p.name)))} ${won.length > 1 ? 'win' : 'wins'}!` : 'Game over'}</h1>
-      <p class="t-note">${note || `${nameOf(room, room.host)} can start another game.`}</p></section>
-    ${rail(`Final ${unit || 'scores'}`, rows.map((r) => ({ ...r, on: won.some((w) => w.u === r.u) })))}</div></div>`;
+      ${extra}<p class="t-note">${note || `${nameOf(room, room.host)} can start another game.`}</p></section>
+    ${extra ? '' : rail(`Final ${unit || 'scores'}`, rows.map((r) => ({ ...r, on: won.some((w) => w.u === r.u) })))}</div></div>`;
 }
 
 /* ---------- Fill the Blank ---------- */
@@ -365,7 +365,10 @@ function passhand(ctx) {
   if (room.status === 'over') {
     // Ties go to the player with more crowns, like on the phones.
     const tied = total.filter((x) => x.big === total[0]?.big), most = Math.max(0, ...tied.map((x) => room.crowns?.[x.u] || 0));
-    return podium(ctx, total, { winners: tied.length > 1 ? tied.filter((x) => (room.crowns?.[x.u] || 0) === most) : tied });
+    const rows = finalRows(room).filter((x) => room.players?.[x.u]);
+    const extra = sheetOf(room, ROUNDS) ? `<table class="ph-tv-final ${rows.length > 6 ? 'many' : ''}"><thead><tr><th>Player</th>${rows[0].rounds.map((_, i) => `<th>Round ${i + 1}</th>`).join('')}<th>${esc(T.cols.crowns)} bonus</th><th>Total</th></tr></thead>
+      <tbody>${rows.map((x) => `<tr class="${x.s === rows[0].s ? 'on' : ''}"><th><span>${token(personOf(room, x.u).color, rows.length > 6 ? 36 : 52)}${nameOf(room, x.u)}</span></th>${x.rounds.map((v) => `<td>${v ?? '–'}</td>`).join('')}<td>${x.bonus ? `+${x.bonus}` : 0}</td><td><b>${x.s}</b></td></tr>`).join('')}</tbody></table>` : '';
+    return podium(ctx, total, { extra, winners: tied.length > 1 ? tied.filter((x) => (room.crowns?.[x.u] || 0) === most) : tied });
   }
   if (!r) return waitingFor('Setting the table…');
   const scored = room.status === 'scored';

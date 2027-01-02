@@ -17,6 +17,7 @@ import { ref, update, set, get, remove, onValue, off } from 'firebase/database';
 import './passhand.css';
 import {
   ROUNDS, MAX_SEATS, handSizeFor, buildDeck, scoreCabinet, crownBonus, KIND_ORDER, CROWN_FIRST, CROWN_SECOND,
+  GEM_SET, MAP_PAIR, CHEST_OPEN, CHEST_LOCKED, SPARE_KEY,
 } from './passhand-cards.js';
 import {
   THEMES, THEME_ORDER, DEFAULT_THEME, themeOf, art, cardName, shortName,
@@ -131,7 +132,7 @@ export async function start(ctx) {
   await startRound(ctx, 1, seats, {
     totals: Object.fromEntries(seats.map((u) => [u, 0])),
     crowns: Object.fromEntries(seats.map((u) => [u, 0])),
-    history: null,
+    history: null, sheets: null,
   });
 }
 
@@ -230,6 +231,8 @@ async function endRound(ctx, tableau) {
   await update(ref(db, `rooms/${code}`), {
     status: 'scored', tableau, breakdown, totals, crowns, crownBonus: bonus, done: null, autoPicked: null,
     'round/rid': newRid(r.n, 'end'),
+    // Every round's cards are kept, so the last screen can show where each point came from.
+    [`sheets/${r.n}`]: tableau,
     [`history/${r.n}`]: { best: best || '', pts: best ? breakdown[best].total : 0 },
   });
 }
@@ -283,11 +286,12 @@ export async function handle(act, el, ctx) {
         once(`turn-${room.round.rid}`, () => resolveTurn(ctx, true));
       }
       break;
+    case 'ph-who': ctx.ui.phWho = el.dataset.who; ctx.render(); break;
     case 'ph-next': nextRound(ctx); break;
     case 'ph-again':
       await remove(ref(db, `private/${code}`));
       await update(ref(db, `rooms/${code}`), {
-        status: 'lobby', round: null, done: null, tableau: null, breakdown: null, totals: null, crowns: null, crownBonus: null, history: null, autoPicked: null,
+        status: 'lobby', round: null, done: null, tableau: null, breakdown: null, totals: null, crowns: null, crownBonus: null, history: null, sheets: null, autoPicked: null,
       });
       break;
     default: break;
@@ -452,6 +456,86 @@ function standings(room, highlightRound) {
   return `<div class="scoreboard">${rows.map((x) => `<div class="score-row ${x.s === top && top > 0 ? 'first' : ''}">${token(colorOf(room, x.u), 32)}<span class="grow">${esc(nameOf(room, x.u))}</span>${highlightRound && room.breakdown?.[x.u] ? `<span class="plus">+${room.breakdown[x.u].total + (room.crownBonus?.[x.u] || 0)}</span>` : ''}<span class="pts">${x.s}</span></div>`).join('')}</div>`;
 }
 
+/* ---------- Where the points came from ---------- */
+
+const signed = (v) => (v < 0 ? `−${Math.abs(v)}` : `${v}`);
+
+// The cards everyone finished a round with. Older tables only kept the last round.
+export function sheetOf(room, n) {
+  return room.sheets?.[n] || (room.round?.n === n && room.status !== 'draft' ? room.tableau : null) || null;
+}
+
+// Each player's points by round, plus the crown bonus. null = that round wasn't kept.
+export function finalRows(room) {
+  return Object.keys(room.totals || {}).map((u) => ({
+    u, s: room.totals[u] || 0, bonus: room.crownBonus?.[u] || 0, crowns: room.crowns?.[u] || 0,
+    rounds: Array.from({ length: ROUNDS }, (_, i) => { const sheet = sheetOf(room, i + 1); return sheet ? scoreCabinet(sheet[u] || []).total : null; }),
+  })).sort((a, b) => b.s - a.s || b.crowns - a.crowns);
+}
+
+// One line per kind of card, saying how it scored.
+function pointLines(T, cards) {
+  const s = scoreCabinet(cards);
+  const has = (...ks) => cards.some((c) => ks.includes(c.k));
+  const key = T.names.key.toLowerCase();
+  const lines = [];
+  if (s.gemSets.length) lines.push([{ k: 'gem', v: 'teal' }, T.cols.gems, s.gemSets.map((n, i) => `${i ? 'set' : 'Set'} of ${n} = ${GEM_SET[n]}`).join(', '), s.gems]);
+  if (has('map') || s.mapPairs) {
+    lines.push([{ k: 'map', v: 'W' }, T.cols.maps, [s.mapPairs && `${s.mapPairs} ${s.mapPairs === 1 ? 'pair' : 'pairs'} × ${MAP_PAIR}`, s.loneHalves && `${s.loneHalves} without a match`].filter(Boolean).join(', '), s.maps]);
+  }
+  if (has('chest', 'key')) {
+    lines.push([{ k: 'chest' }, T.cols.chests, [s.opened && `${s.opened} with a ${key} × ${CHEST_OPEN}`, s.locked && `${s.locked} without a ${key} × ${signed(CHEST_LOCKED)}`, s.spareKeys && `${s.spareKeys} spare ${key} × ${SPARE_KEY}`].filter(Boolean).join(', '), s.chests]);
+  }
+  if (has('coin')) lines.push([{ k: 'coin', v: 2 }, T.cols.coins, cards.filter((c) => c.k === 'coin').map((c) => c.v).join(' + '), s.coins]);
+  if (has('lantern')) lines.push([{ k: 'lantern' }, T.cols.lanterns, `${cards.filter((c) => c.k === 'lantern').length} × ${s.lanternEach} other ${s.lanternEach === 1 ? 'kind' : 'kinds'}`, s.lanterns]);
+  if (s.crowns) lines.push([{ k: 'crown' }, T.cols.crowns, `${s.crowns} saved for the end`, null]);
+  const wild = s.wild.length ? `<p class="small muted">${esc(T.names.mirror)} counted as: ${s.wild.map((c) => esc(cardName(T, c).toLowerCase())).join(', ')}.</p>` : '';
+  return `<ul class="ph-lines t-${T.id}">${lines.map(([c, label, how, pts]) => `<li><span class="ph-dot">${art(T, c)}</span><span class="grow"><strong>${esc(label)}</strong><small>${esc(how)}</small></span><b>${pts == null ? '·' : signed(pts)}</b></li>`).join('')}</ul>${wild}`;
+}
+
+// Why a player did or didn't get the crown bonus.
+function bonusReason(T, room, u) {
+  const mine = room.crowns?.[u] || 0;
+  const word = T.cols.crowns.toLowerCase();
+  if (!mine) return `No ${word} all game`;
+  const all = Object.values(room.crowns || {});
+  const ahead = [...new Set(all.filter((c) => c > mine))].length;
+  const same = all.filter((c) => c === mine).length;
+  const firstTied = all.filter((c) => c === Math.max(...all)).length > 1;
+  const have = `${mine} ${word} all game`;
+  if (ahead === 0) return same > 1 ? `${have}, tied for the most. ${same} players split ${CROWN_FIRST} + ${CROWN_SECOND}, rounded down` : `${have}, the most`;
+  if (ahead === 1 && !firstTied) return same > 1 ? `${have}, tied for second. ${same} players split ${CROWN_SECOND}, rounded down` : `${have}, second most`;
+  return `${have}, not enough for a bonus`;
+}
+
+// Pick a player, see how every point was worked out. Starts on your own.
+function pointsCard(ctx, rounds, final) {
+  const { room, uid } = ctx;
+  const T = themeOf(room);
+  const people = final ? finalRows(room).map((x) => x.u) : room.round.seats;
+  const who = people.includes(ctx.ui.phWho) ? ctx.ui.phWho : people.includes(uid) ? uid : people[0];
+  const kept = rounds.filter((n) => sheetOf(room, n));
+  if (!who || !kept.length) return '';
+  const row = finalRows(room).find((x) => x.u === who);
+  return `<h2>How the points add up</h2>
+    <div class="ph-who" role="group" aria-label="Show points for">${people.map((u) => `<button type="button" class="chip" data-action="ph-who" data-who="${esc(u)}" aria-pressed="${u === who}">${token(colorOf(room, u), 26)}${esc(nameOf(room, u))}</button>`).join('')}</div>
+    ${kept.map((n) => {
+    const cards = sheetOf(room, n)[who] || [];
+    return `<section class="ph-sheet"><h3><span>Round ${n}</span><b>${signed(scoreCabinet(cards).total)}</b></h3>
+      ${cards.length ? `${cabinet(T, cards)}${pointLines(T, cards)}` : '<p class="small muted">Wasn\'t playing this round.</p>'}</section>`;
+  }).join('')}
+    ${final || room.crownBonus ? `<section class="ph-sheet"><h3><span>${esc(T.cols.crowns)} bonus</span><b>${row.bonus ? `+${row.bonus}` : 0}</b></h3><p class="small muted">${esc(bonusReason(T, room, who))}.</p></section>` : ''}
+    ${final ? `<p class="ph-sum"><span>Final points</span><b>${signed(row.s)}</b></p>` : ''}`;
+}
+
+function finalTable(room, T) {
+  const cell = (v) => (v == null ? '–' : signed(v));
+  const rows = finalRows(room);
+  return `<div class="ph-table-wrap"><table class="ph-table ph-final t-${T.id}"><caption>Final points</caption>
+    <thead><tr><th scope="col">Player</th>${rows[0]?.rounds.map((_, i) => `<th scope="col"><abbr title="Round ${i + 1}">R${i + 1}</abbr></th>`).join('') || ''}<th scope="col" title="${esc(T.cols.crowns)} bonus"><span class="ph-th">${art(T, { k: 'crown' })}</span><span class="ph-th-label">Bonus</span></th><th scope="col">Total</th></tr></thead>
+    <tbody>${rows.map((x) => `<tr class="${x.s === rows[0].s ? 'first' : ''}"><th scope="row"><span class="row" style="gap:6px;flex-wrap:nowrap">${token(colorOf(room, x.u), 24)}<span class="ph-nm">${esc(nameOf(room, x.u))}</span></span></th>${x.rounds.map((v) => `<td>${cell(v)}</td>`).join('')}<td>${x.bonus ? `+${x.bonus}` : 0}</td><td><strong>${signed(x.s)}</strong></td></tr>`).join('')}</tbody></table></div>`;
+}
+
 function scoredScreen(ctx) {
   const { room } = ctx;
   const T = themeOf(room);
@@ -466,11 +550,11 @@ function scoredScreen(ctx) {
       <h2>Round ${r.n}: every ${esc(T.pile)}</h2>
       <div class="ph-table-wrap"><table class="ph-table t-${T.id}">
         <thead><tr><th scope="col">Player</th>${th(T, 'gems', { k: 'gem', v: 'teal' })}${th(T, 'maps', { k: 'map', v: 'W' })}${th(T, 'chests', { k: 'chest' })}${th(T, 'coins', { k: 'coin', v: 2 })}${th(T, 'lanterns', { k: 'lantern' })}${last ? th(T, 'crowns', { k: 'crown' }) : ''}<th scope="col">Total</th></tr></thead>
-        <tbody>${rows.map(({ u, b }) => `<tr><th scope="row"><span class="row" style="gap:6px;flex-wrap:nowrap">${token(colorOf(room, u), 22)}${esc(nameOf(room, u))}</span></th>
+        <tbody>${rows.map(({ u, b }) => `<tr><th scope="row"><span class="row" style="gap:6px;flex-wrap:nowrap">${token(colorOf(room, u), 22)}<span class="ph-nm">${esc(nameOf(room, u))}</span></span></th>
           <td>${fmt(b.gems)}</td><td>${fmt(b.maps)}</td><td>${fmt(b.chests)}</td><td>${fmt(b.coins)}</td><td>${fmt(b.lanterns)}</td>${last ? `<td>${fmt(room.crownBonus?.[u])}</td>` : ''}<td><strong>${(b.total || 0) + (last ? room.crownBonus?.[u] || 0 : 0)}</strong></td></tr>`).join('')}</tbody>
       </table></div>
       <p class="small muted">${last ? `${esc(T.cols.crowns)} all game: ${r.seats.map((u) => `${esc(nameOf(room, u))} ${room.crowns?.[u] || 0}`).join(', ')}. Most +${CROWN_FIRST}, second +${CROWN_SECOND}.` : `${esc(T.cols.crowns)} carry over. So far: ${r.seats.map((u) => `${esc(nameOf(room, u))} ${room.crowns?.[u] || 0}`).join(', ')}.`}</p>
-      <details class="ph-how"><summary>See what everyone snagged</summary><div class="stack" style="gap:12px;margin-top:10px">${r.seats.map((u) => `<div><p class="row" style="gap:6px">${token(colorOf(room, u), 20)}<strong>${esc(nameOf(room, u))}</strong></p>${cabinet(T, room.tableau?.[u] || [])}</div>`).join('')}</div></details>
+      <div class="ph-points stack">${pointsCard(ctx, [r.n], false)}</div>
     </main>
     <section class="card stack pop">
       <h2>Standings</h2>
@@ -491,22 +575,25 @@ function overScreen(ctx) {
   // Ties go to the player with more crowns (cupcakes, sunglasses).
   const most = Math.max(0, ...winners.map((w) => room.crowns?.[w.u] || 0));
   const champs = winners.length > 1 ? winners.filter((w) => (room.crowns?.[w.u] || 0) === most) : winners;
-  const hist = Object.entries(room.history || {});
+  const hist = Object.entries(room.history || {}).filter(([, h]) => h);
   return `${header(ctx, 'Game over')}
   <div class="grid-2">
     <section class="card stack pop center">
       <div class="row" style="justify-content:center">${champs.map((w) => token(colorOf(room, w.u), 72, nameOf(room, w.u))).join('')}</div>
       <h1>${champs.map((w) => esc(nameOf(room, w.u))).join(' and ')} ${champs.length > 1 ? 'win' : 'wins'}!</h1>
       ${winners.length > 1 && champs.length < winners.length ? `<p class="small muted">Tied on points, won on ${esc(T.cols.crowns.toLowerCase())}.</p>` : ''}
-      ${standings(room)}
+      ${sheetOf(room, ROUNDS) ? finalTable(room, T) : standings(room)}
       ${ctx.isHost ? '<button class="btn primary block" data-action="ph-again">Play again</button>' : `<p class="banner">${esc(nameOf(room, room.host))} can start another game.</p>`}
       <a class="linkish" href="#/">Back to the hub</a>
     </section>
+    <div class="stack" style="gap:16px">
+    ${sheetOf(room, ROUNDS) ? `<section class="card stack pop">${pointsCard(ctx, [1, 2, 3], true)}</section>` : ''}
     <section class="card stack pop">
       <h2>Best ${esc(T.pile)} each round</h2>
       ${hist.length ? `<div class="stack" style="gap:8px">${hist.map(([n, h]) => `<div class="score-row">${token(colorOf(room, h.best), 26)}<span class="grow">Round ${esc(n)}: ${esc(nameOf(room, h.best))}</span><span class="pts">${h.pts}</span></div>`).join('')}</div>` : '<p class="muted">No rounds were finished.</p>'}
       <details class="ph-how"><summary>How ${esc(T.items)} score</summary>${rulesList(T)}</details>
     </section>
+    </div>
   </div>`;
 }
 

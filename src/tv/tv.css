@@ -289,3 +289,18 @@ html, body.tv-body { width: 100%; height: 100%; min-height: 0; overflow: hidden;
 .gf-tv-next { font-size: 40px; font-weight: 600; }
 .t-cozy { position: absolute; inset: 0; width: 1920px; height: 1080px; border: 0; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { .t-enter, .gf-tv-shout.on { animation-duration: .01s; } .gf-tv-shout.on { animation-duration: 3.6s; } }
+
+/* Spin & Snag: every round's points at the end */
+.t-podium.wide section { width: 1808px; gap: 24px; }
+.t-podium.wide section h1:not(.t-huge) { font-size: 72px; }
+.ph-tv-final { width: 1500px; border-collapse: collapse; font-size: 36px; font-variant-numeric: tabular-nums lining-nums; }
+.ph-tv-final th, .ph-tv-final td { padding: 12px 20px; text-align: center; border-bottom: 1px solid rgba(255,255,255,.14); }
+.ph-tv-final thead th { font-size: 26px; font-weight: 600; color: var(--soft); }
+.ph-tv-final tr > th:first-child { text-align: left; }
+.ph-tv-final tbody th span { display: flex; align-items: center; gap: 16px; }
+.ph-tv-final .token span, .ph-tv-final span.token { display: inline-flex; gap: 0; }
+.ph-tv-final td b { font: 600 46px/1 'Fraunces', Georgia, serif; }
+.ph-tv-final tr.on > * { background: #fff; color: #15161c; }
+.ph-tv-final.many { font-size: 28px; }
+.ph-tv-final.many th, .ph-tv-final.many td { padding: 6px 20px; }
+.ph-tv-final.many td b { font-size: 34px; }

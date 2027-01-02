@@ -86,16 +86,17 @@ export function scoreCabinet(cards = []) {
   const opts = mirrors > 0 ? 6 ** Math.min(mirrors, 5) : 1;
   for (let m = 0; m < opts; m++) {
     const g = [...gems];
+    const wild = []; // what each mirror stood in for
     let w = W; let e = E;
     let x = m;
     for (let i = 0; i < Math.min(mirrors, 5); i++) {
       const o = x % 6; x = Math.floor(x / 6);
-      if (o < 4) g[o]++; else if (o === 4) w++; else e++;
+      if (o < 4) { g[o]++; wild.push({ k: 'gem', v: GEM_COLORS[o].id }); } else if (o === 4) { w++; wild.push({ k: 'map', v: 'W' }); } else { e++; wild.push({ k: 'map', v: 'E' }); }
     }
     const gp = gemPoints(g);
     const pairs = Math.min(w, e);
     const total = gp.pts + pairs * MAP_PAIR;
-    if (!best || total > best.total) best = { total, gem: gp, pairs };
+    if (!best || total > best.total) best = { total, gem: gp, pairs, lone: Math.abs(w - e), wild };
   }
 
   const keys = n('key');
@@ -118,7 +119,7 @@ export function scoreCabinet(cards = []) {
     ...parts,
     total: Object.values(parts).reduce((a, b) => a + b, 0),
     gemSets: best.gem.sets,
-    mapPairs: best.pairs,
+    mapPairs: best.pairs, loneHalves: best.lone, wild: best.wild,
     opened, locked: chests - opened, spareKeys: keys - opened,
     lanternEach, crowns: n('crown'),
   };
