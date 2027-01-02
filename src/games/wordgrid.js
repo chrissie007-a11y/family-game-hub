@@ -379,7 +379,8 @@ function createPlay(ctx) {
   }
 
   function onDown(e) {
-    if (over || e.button > 0) return;
+    // One finger at a time, and not while the letters are still covered.
+    if (over || e.button > 0 || !e.isPrimary || grid.classList.contains('hidden')) return;
     measure();
     const i = cellAt(e.clientX, e.clientY, false);
     if (i == null) return;
@@ -420,7 +421,12 @@ function createPlay(ctx) {
     else if (pendingSubmit) submitPath();
     else { tapMode = true; drawPath(); }
   }
-  grid.addEventListener('pointerdown', onDown);
+  // The cubes stand up past the grid's own box, so the top row sticks out above
+  // it. Listen on the whole board, and never let a swipe there scroll the page.
+  // (touch-action alone isn't enough: iPhones can miss it on 3D pieces.)
+  const tray = $('.wg-tray');
+  tray.addEventListener('pointerdown', onDown);
+  tray.addEventListener('touchmove', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
 
   $('.wg-clear').addEventListener('click', () => { path = []; tapMode = false; input.value = ''; drawPath(); });
   $('.wg-go').addEventListener('click', () => { if (input.value.trim()) submitTyped(); else submitPath(); });
